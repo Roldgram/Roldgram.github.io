@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Rold</title>
-  <link rel="icon" href="https://raw.githubusercontent.com/Roldgram/Roldgram/refs/heads/main/rold.png" />
+  <link rel="icon" href="https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Rold.png" />
   <style>
     :root {
       --bg-pure: #000000;
@@ -16,6 +16,8 @@
       --red: #ef4444;
       --red-dark: #dc2626;
       --red-soft: rgba(239, 68, 68, 0.16);
+      --gold-soft: rgba(250, 204, 21, 0.14);
+      --gold-border: rgba(250, 204, 21, 0.45);
       --text-main: #ffffff;
       --text-dim: #9ca3af;
       --border: #23232a;
@@ -40,6 +42,20 @@
     ::-webkit-scrollbar { width: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(239, 68, 68, 0.35); border-radius: 99px; }
+
+    .star-icon {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }
+
+    .star-icon.lg {
+      width: 24px;
+      height: 24px;
+    }
 
     /* Auth Screen */
     .auth-screen {
@@ -202,6 +218,26 @@
       border-color: var(--red);
     }
 
+    .stars-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-border);
+      color: #fde047;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .stars-pill:hover {
+      background: rgba(250, 204, 21, 0.22);
+    }
+
     .nav-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -333,6 +369,9 @@
     }
 
     .row-action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       border: 1px solid var(--border);
       background: var(--bg-card);
       color: var(--text-main);
@@ -342,6 +381,16 @@
       font-weight: 600;
       cursor: pointer;
       flex-shrink: 0;
+    }
+
+    .row-action-btn.star {
+      border-color: var(--gold-border);
+      background: var(--gold-soft);
+      color: #fde047;
+    }
+
+    .row-action-btn.star:hover {
+      background: rgba(250, 204, 21, 0.25);
     }
 
     .row-action-btn.add {
@@ -409,6 +458,33 @@
       color: var(--text-dim);
       text-transform: uppercase;
       letter-spacing: 0.4px;
+    }
+
+    .stars-balance-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-border);
+      color: #fde047;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .stars-balance-amount {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .quick-grant-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
     }
 
     .settings-input {
@@ -511,6 +587,13 @@
       min-width: 0;
     }
 
+    .chat-topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
     .back-btn {
       display: none;
       background: none;
@@ -562,6 +645,16 @@
       background: var(--bg-msg-out);
       color: #fff;
       border-bottom-right-radius: 5px;
+    }
+
+    .bubble.star-gift {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.2), rgba(220, 38, 38, 0.22));
+      border: 1px solid var(--gold-border);
+      color: #fef08a;
+      font-weight: 600;
     }
 
     .bubble-img {
@@ -719,7 +812,7 @@
   <!-- AUTH -->
   <section id="authScreen" class="auth-screen">
     <div class="auth-box">
-      <img class="auth-logo" src="https://raw.githubusercontent.com/Roldgram/Roldgram/refs/heads/main/rold.png" alt="Rold" />
+      <img class="auth-logo" src="https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Rold.png" alt="Rold" />
       <h1>Rold</h1>
 
       <div class="mode-switch">
@@ -751,6 +844,10 @@
           <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
           <input id="searchInput" class="search-input" type="text" placeholder="Search" autocomplete="off" />
         </div>
+        <button id="btnHeaderStars" class="stars-pill" type="button" title="Stars balance">
+          <img class="star-icon" src="https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Star.png" alt="Star" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'⭐'}))" />
+          <span id="headerStarsCount">0</span>
+        </button>
       </div>
 
       <div class="nav-tabs">
@@ -777,7 +874,13 @@
               <div id="peerUser" class="peer-sub">@username</div>
             </div>
           </div>
-          <button id="btnTopContactToggle" class="row-action-btn" type="button">Add contact</button>
+          <div class="chat-topbar-actions">
+            <button id="btnSendStars" class="row-action-btn star" type="button">
+              <img class="star-icon" src="https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Star.png" alt="Star" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'⭐'}))" />
+              <span>Send</span>
+            </button>
+            <button id="btnTopContactToggle" class="row-action-btn" type="button">Add contact</button>
+          </div>
         </header>
 
         <div id="messagesStream" class="messages-stream"></div>
@@ -806,11 +909,14 @@
 
   <script>
     const API_BASE = "https://messenger-servers.rold-corporation.workers.dev";
+    const LOGO_URL = "https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Rold.png";
+    const STAR_ICON_URL = "https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Star.png";
     const TOKEN_KEY = "rold_session_token";
     const COOKIE_TOKEN_NAME = "rold_session_token";
     const AVATAR_MAP_KEY = "rold_custom_avatars";
     const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     const IMG_PREFIX = "__ROLD_IMG__:";
+    const STAR_MSG_PREFIX = "__ROLD_STARS__:";
 
     const EMOJIS = [
       "😀","😂","🤣","😍","😎","🔥","💯","🚀",
@@ -838,12 +944,33 @@
       "linear-gradient(135deg, #fb7185, #be123c)"
     ];
 
+    function createStarBadge(large = false) {
+      const img = document.createElement("img");
+      img.className = large ? "star-icon lg" : "star-icon";
+      img.src = STAR_ICON_URL;
+      img.alt = "Star";
+      img.onerror = () => {
+        const span = document.createElement("span");
+        span.textContent = "⭐";
+        img.replaceWith(span);
+      };
+      return img;
+    }
+
     function showToast(msg) {
       const bar = document.getElementById("toastBar");
       bar.textContent = msg;
       bar.style.display = "block";
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => { bar.style.display = "none"; }, 2800);
+    }
+
+    function syncStarsUI() {
+      const count = Number(me?.stars || 0);
+      const headerEl = document.getElementById("headerStarsCount");
+      if (headerEl) headerEl.textContent = String(count);
+      const settingsEl = document.getElementById("settingsStarsValue");
+      if (settingsEl) settingsEl.textContent = String(count);
     }
 
     function readCookieToken() {
@@ -948,638 +1075,6 @@
         img.src = url;
       });
     }
-
-    async function api(path, options = {}) {
-      const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-      const token = getToken();
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
-        headers["X-Session-Token"] = token;
-      }
-
-      const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-      return data;
-    }
-
-    function isContact(userId) {
-      return contactsCache.some(c => c.id === userId);
-    }
-
-    async function addContactById(userId) {
-      await api("/api/contacts", {
-        method: "POST",
-        body: JSON.stringify({ contact_id: userId })
-      });
-      await fetchContacts();
-      updateTopContactButton();
-      renderLeftList();
-    }
-
-    async function removeContactById(userId) {
-      await api("/api/contacts/remove", {
-        method: "POST",
-        body: JSON.stringify({ contact_id: userId })
-      });
-      await fetchContacts();
-      updateTopContactButton();
-      renderLeftList();
-    }
-
-    // Auth
-    const authScreen = document.getElementById("authScreen");
-    const mainApp = document.getElementById("mainApp");
-    const btnModeLogin = document.getElementById("btnModeLogin");
-    const btnModeRegister = document.getElementById("btnModeRegister");
-    const fieldDisplay = document.getElementById("fieldDisplay");
-    const inpDisplay = document.getElementById("inpDisplay");
-    const inpUsername = document.getElementById("inpUsername");
-    const inpPassword = document.getElementById("inpPassword");
-    const btnAuthSubmit = document.getElementById("btnAuthSubmit");
-    const authErr = document.getElementById("authErr");
-
-    function setAuthMode(next) {
-      authMode = next;
-      authErr.textContent = "";
-      btnModeLogin.classList.toggle("active", next === "login");
-      btnModeRegister.classList.toggle("active", next === "register");
-      fieldDisplay.style.display = next === "register" ? "block" : "none";
-      btnAuthSubmit.textContent = next === "register" ? "Sign up" : "Continue";
-    }
-
-    btnModeLogin.onclick = () => setAuthMode("login");
-    btnModeRegister.onclick = () => setAuthMode("register");
-
-    document.getElementById("authForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      authErr.textContent = "";
-      btnAuthSubmit.disabled = true;
-      try {
-        const username = inpUsername.value.trim().toLowerCase().replace(/^@/, "");
-        const password = inpPassword.value;
-        const display_name = inpDisplay.value.trim();
-
-        const endpoint = authMode === "register" ? "/api/register" : "/api/login";
-        const body = authMode === "register"
-          ? { display_name, username, password }
-          : { username, password };
-
-        const data = await api(endpoint, { method: "POST", body: JSON.stringify(body) });
-        setToken(data.token);
-        me = data.user;
-        if (me?.avatar_url) saveLocalAvatar(me.username, me.avatar_url);
-        await bootMessenger();
-      } catch (err) {
-        authErr.textContent = err.message || "Authentication failed";
-      } finally {
-        btnAuthSubmit.disabled = false;
-      }
-    });
-
-    // Avatar file picker (shared via server)
-    const hiddenAvatarPicker = document.getElementById("hiddenAvatarPicker");
-    hiddenAvatarPicker.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      e.target.value = "";
-      if (!file || !me) return;
-      if (!file.type.startsWith("image/")) {
-        const st = document.getElementById("avStatus");
-        if (st) st.textContent = "Only image files are allowed";
-        return;
-      }
-      if (file.size > MAX_IMAGE_BYTES) {
-        const st = document.getElementById("avStatus");
-        if (st) st.textContent = "Max image size is 10 MB";
-        return;
-      }
-      try {
-        const avatarDataUrl = await compressAvatarFile(file);
-        saveLocalAvatar(me.username, avatarDataUrl);
-        const data = await api("/api/profile", {
-          method: "POST",
-          body: JSON.stringify({ display_name: me.display_name, avatar_url: avatarDataUrl })
-        });
-        me = { ...me, ...(data.user || {}), avatar_url: data.user?.avatar_url || avatarDataUrl };
-        const st = document.getElementById("avStatus");
-        if (st) st.textContent = "Avatar saved for everyone";
-        renderLeftList();
-        if (selectedPeer && selectedPeer.id === me.id) renderAvatarEl(peerAvatar, me);
-      } catch (err) {
-        const st = document.getElementById("avStatus");
-        if (st) st.textContent = err.message || "Failed to update avatar";
-      }
-    });
-
-    // Tabs & Search
-    const searchInput = document.getElementById("searchInput");
-    const listArea = document.getElementById("listArea");
-    const tabChats = document.getElementById("tabChats");
-    const tabContacts = document.getElementById("tabContacts");
-    const tabSettings = document.getElementById("tabSettings");
-
-    function setActiveTab(tab) {
-      activeTab = tab;
-      tabChats.classList.toggle("active", tab === "chats");
-      tabContacts.classList.toggle("active", tab === "contacts");
-      tabSettings.classList.toggle("active", tab === "settings");
-      if (tab === "contacts") fetchContacts().catch(() => {});
-      renderLeftList();
-    }
-
-    tabChats.onclick = () => setActiveTab("chats");
-    tabContacts.onclick = () => setActiveTab("contacts");
-    tabSettings.onclick = () => setActiveTab("settings");
-
-    searchInput.addEventListener("input", () => {
-      const q = searchInput.value.trim();
-      clearTimeout(searchDebounce);
-      if (!q) {
-        isSearching = false;
-        searchResults = [];
-        renderLeftList();
-        return;
-      }
-      isSearching = true;
-      searchDebounce = setTimeout(async () => {
-        try {
-          const data = await api(`/api/users/search?q=${encodeURIComponent(q)}`);
-          searchResults = data.users || [];
-          renderLeftList();
-        } catch (err) {
-          showToast(err.message || "Search failed");
-        }
-      }, 200);
-    });
-
-    function formatShortTime(iso) {
-      if (!iso) return "";
-      return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    }
-
-    function formatPreviewText(rawText) {
-      if (!rawText) return "";
-      if (rawText.startsWith(IMG_PREFIX)) return "Photo";
-      return rawText;
-    }
-
-    function makeUserRow({ id, display_name, username, avatar_url, sub, time, actionType }) {
-      const row = document.createElement("div");
-      row.className = "row-item" + (selectedPeer && selectedPeer.id === id ? " selected" : "");
-
-      const av = document.createElement("div");
-      av.className = "avatar";
-      renderAvatarEl(av, { id, display_name, username, avatar_url });
-
-      const meta = document.createElement("div");
-      meta.className = "row-meta";
-
-      const top = document.createElement("div");
-      top.className = "row-top";
-
-      const nameEl = document.createElement("div");
-      nameEl.className = "row-name";
-      nameEl.textContent = display_name;
-
-      const timeEl = document.createElement("div");
-      timeEl.className = "row-time";
-      timeEl.textContent = time || "";
-
-      top.appendChild(nameEl);
-      top.appendChild(timeEl);
-
-      const subEl = document.createElement("div");
-      subEl.className = "row-sub";
-      subEl.textContent = sub || `@${username}`;
-
-      meta.appendChild(top);
-      meta.appendChild(subEl);
-      row.appendChild(av);
-      row.appendChild(meta);
-
-      if (actionType === "toggle-contact") {
-        const saved = isContact(id);
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `row-action-btn ${saved ? "remove" : "add"}`;
-        btn.textContent = saved ? "Remove" : "Add";
-        btn.onclick = async (e) => {
-          e.stopPropagation();
-          try {
-            if (isContact(id)) {
-              await removeContactById(id);
-            } else {
-              await addContactById(id);
-            }
-          } catch (err) {
-            showToast(err.message || "Action failed");
-          }
-        };
-        row.appendChild(btn);
-      } else if (actionType === "remove-contact") {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "row-action-btn remove";
-        btn.textContent = "Delete";
-        btn.onclick = async (e) => {
-          e.stopPropagation();
-          try {
-            await removeContactById(id);
-          } catch (err) {
-            showToast(err.message || "Failed to delete contact");
-          }
-        };
-        row.appendChild(btn);
-      }
-
-      row.onclick = () => openDirectChat({ id, display_name, username, avatar_url });
-      return row;
-    }
-
-    function renderLeftList() {
-      listArea.innerHTML = "";
-
-      if (isSearching) {
-        const title = document.createElement("div");
-        title.className = "section-title";
-        title.textContent = "Search";
-        listArea.appendChild(title);
-
-        if (!searchResults.length) {
-          listArea.innerHTML += `<div class="empty-box">No users found</div>`;
-          return;
-        }
-        for (const u of searchResults) {
-          listArea.appendChild(makeUserRow({
-            id: u.id,
-            display_name: u.display_name,
-            username: u.username,
-            avatar_url: u.avatar_url,
-            sub: `@${u.username}`,
-            actionType: "toggle-contact"
-          }));
-        }
-        return;
-      }
-
-      if (activeTab === "chats") {
-        if (!chatsCache.length) {
-          listArea.innerHTML = `<div class="empty-box">No chats yet</div>`;
-          return;
-        }
-        for (const c of chatsCache) {
-          const prefix = c.last_sender_id === me.id ? "You: " : "";
-          listArea.appendChild(makeUserRow({
-            id: c.id,
-            display_name: c.display_name,
-            username: c.username,
-            avatar_url: c.avatar_url,
-            sub: `${prefix}${formatPreviewText(c.last_text)}`,
-            time: formatShortTime(c.last_time)
-          }));
-        }
-        return;
-      }
-
-      if (activeTab === "contacts") {
-        const title = document.createElement("div");
-        title.className = "section-title";
-        title.textContent = `Contacts (${contactsCache.length})`;
-        listArea.appendChild(title);
-
-        if (!contactsCache.length) {
-          listArea.innerHTML += `<div class="empty-box">No contacts added</div>`;
-          return;
-        }
-        for (const u of contactsCache) {
-          listArea.appendChild(makeUserRow({
-            id: u.id,
-            display_name: u.display_name,
-            username: u.username,
-            avatar_url: u.avatar_url,
-            sub: `@${u.username}`,
-            actionType: "remove-contact"
-          }));
-        }
-        return;
-      }
-
-      if (activeTab === "settings") {
-        renderSettingsTab();
-      }
-    }
-
-    function renderSettingsTab() {
-      const box = document.createElement("div");
-      box.className = "settings-box";
-
-      const profileCard = document.createElement("div");
-      profileCard.className = "profile-card";
-
-      const av = document.createElement("div");
-      av.className = "avatar clickable";
-      av.title = "Change photo";
-      renderAvatarEl(av, me);
-      av.onclick = () => hiddenAvatarPicker.click();
-
-      const info = document.createElement("div");
-      info.innerHTML = `<div style="font-size:17px;font-weight:700;">${escapeHtml(me.display_name)}</div><div style="font-size:13px;color:var(--text-dim);margin-top:2px;">@${escapeHtml(me.username)}</div><div id="avStatus" class="status-note"></div>`;
-
-      profileCard.appendChild(av);
-      profileCard.appendChild(info);
-      box.appendChild(profileCard);
-
-      const nickCard = document.createElement("div");
-      nickCard.className = "settings-card";
-      nickCard.innerHTML = `
-        <h3>Display name</h3>
-        <input id="setNickInput" class="settings-input" type="text" maxlength="50" value="${escapeAttr(me.display_name)}" placeholder="Display name" />
-        <button id="btnSaveNick" class="btn-red" type="button">Save</button>
-        <div id="nickStatus" class="status-note"></div>
-      `;
-      box.appendChild(nickCard);
-
-      const outBtn = document.createElement("button");
-      outBtn.className = "btn-outline-red";
-      outBtn.type = "button";
-      outBtn.textContent = "Log out";
-      outBtn.onclick = async () => {
-        try { await api("/api/logout", { method: "POST" }); } catch (_) {}
-        setToken("");
-        me = null;
-        selectedPeer = null;
-        if (syncTimer) clearInterval(syncTimer);
-        mainApp.classList.remove("active", "chat-open");
-        authScreen.style.display = "flex";
-      };
-      box.appendChild(outBtn);
-
-      listArea.appendChild(box);
-
-      document.getElementById("btnSaveNick").onclick = async () => {
-        const nextNick = document.getElementById("setNickInput").value.trim();
-        const st = document.getElementById("nickStatus");
-        if (!nextNick) { st.textContent = "Display name cannot be empty"; return; }
-        try {
-          const data = await api("/api/profile", {
-            method: "POST",
-            body: JSON.stringify({ display_name: nextNick, avatar_url: me.avatar_url || null })
-          });
-          me = { ...me, ...(data.user || {}) };
-          st.textContent = "Saved";
-          renderLeftList();
-        } catch (err) {
-          st.textContent = err.message || "Update failed";
-        }
-      };
-    }
-
-    function escapeHtml(s) {
-      return String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-    }
-
-    function escapeAttr(s) {
-      return String(s || "").replace(/"/g, "&quot;");
-    }
-
-    // Emoji Picker
-    const emojiPopover = document.getElementById("emojiPopover");
-    const emojiGrid = document.getElementById("emojiGrid");
-    const msgInput = document.getElementById("msgInput");
-
-    EMOJIS.forEach((em) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "emoji-btn";
-      b.textContent = em;
-      b.onclick = () => {
-        const start = msgInput.selectionStart ?? msgInput.value.length;
-        const end = msgInput.selectionEnd ?? msgInput.value.length;
-        msgInput.value = msgInput.value.slice(0, start) + em + msgInput.value.slice(end);
-        msgInput.focus();
-        const pos = start + em.length;
-        msgInput.setSelectionRange(pos, pos);
-      };
-      emojiGrid.appendChild(b);
-    });
-
-    document.getElementById("btnEmojiToggle").onclick = (e) => {
-      e.stopPropagation();
-      emojiPopover.classList.toggle("open");
-    };
-
-    document.addEventListener("click", (e) => {
-      if (!emojiPopover.contains(e.target) && e.target.id !== "btnEmojiToggle") {
-        emojiPopover.classList.remove("open");
-      }
-    });
-
-    // Images (up to 10 MB)
-    const hiddenChatImagePicker = document.getElementById("hiddenChatImagePicker");
-    document.getElementById("btnImagePick").onclick = () => {
-      if (!selectedPeer) return;
-      hiddenChatImagePicker.click();
-    };
-
-    hiddenChatImagePicker.addEventListener("change", (e) => {
-      const file = e.target.files?.[0];
-      e.target.value = "";
-      if (!file || !selectedPeer) return;
-      if (!file.type.startsWith("image/")) {
-        showToast("Only image files are supported");
-        return;
-      }
-      if (file.size > MAX_IMAGE_BYTES) {
-        showToast("Image size exceeds 10 MB limit");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          await sendRawMessage(selectedPeer.id, `${IMG_PREFIX}${reader.result}`);
-          await Promise.all([fetchMessages(true), fetchChats()]);
-        } catch (err) {
-          showToast(err.message || "Failed to send image");
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-
-    // Chat
-    const noChatState = document.getElementById("noChatState");
-    const activeChatBox = document.getElementById("activeChatBox");
-    const peerAvatar = document.getElementById("peerAvatar");
-    const peerName = document.getElementById("peerName");
-    const peerUser = document.getElementById("peerUser");
-    const messagesStream = document.getElementById("messagesStream");
-    const btnTopContactToggle = document.getElementById("btnTopContactToggle");
-
-    function updateTopContactButton() {
-      if (!selectedPeer) return;
-      const saved = isContact(selectedPeer.id);
-      btnTopContactToggle.className = `row-action-btn ${saved ? "remove" : "add"}`;
-      btnTopContactToggle.textContent = saved ? "Remove contact" : "Add contact";
-    }
-
-    btnTopContactToggle.onclick = async () => {
-      if (!selectedPeer) return;
-      try {
-        if (isContact(selectedPeer.id)) {
-          await removeContactById(selectedPeer.id);
-        } else {
-          await addContactById(selectedPeer.id);
-        }
-      } catch (err) {
-        showToast(err.message || "Action failed");
-      }
-    };
-
-    document.getElementById("btnBack").onclick = () => {
-      mainApp.classList.remove("chat-open");
-    };
-
-    async function openDirectChat(user) {
-      selectedPeer = user;
-      if (isSearching) {
-        searchInput.value = "";
-        isSearching = false;
-        searchResults = [];
-      }
-      renderLeftList();
-
-      noChatState.style.display = "none";
-      activeChatBox.classList.add("visible");
-      mainApp.classList.add("chat-open");
-
-      renderAvatarEl(peerAvatar, user);
-      peerName.textContent = user.display_name;
-      peerUser.textContent = `@${user.username}`;
-      updateTopContactButton();
-
-      await fetchMessages(true);
-      msgInput.focus();
-    }
-
-    async function fetchChats() {
-      const data = await api("/api/chats");
-      chatsCache = data.chats || [];
-      if (selectedPeer) {
-        const freshPeer = chatsCache.find(c => c.id === selectedPeer.id);
-        if (freshPeer) {
-          selectedPeer = { ...selectedPeer, ...freshPeer };
-          renderAvatarEl(peerAvatar, selectedPeer);
-          peerName.textContent = selectedPeer.display_name;
-          peerUser.textContent = `@${selectedPeer.username}`;
-        }
-      }
-      if (!isSearching && activeTab === "chats") renderLeftList();
-    }
-
-    async function fetchContacts() {
-      const data = await api("/api/contacts");
-      contactsCache = data.contacts || [];
-      updateTopContactButton();
-      if (!isSearching && activeTab === "contacts") renderLeftList();
-    }
-
-    async function fetchMessages(forceScroll = false) {
-      if (!selectedPeer) return;
-      const wasAtBottom = messagesStream.scrollHeight - messagesStream.scrollTop - messagesStream.clientHeight < 60;
-      const data = await api(`/api/messages?peer_id=${selectedPeer.id}`);
-      const list = data.messages || [];
-
-      messagesStream.innerHTML = "";
-      for (const m of list) {
-        const isMine = m.sender_id === me.id;
-        const b = document.createElement("div");
-        b.className = `bubble ${isMine ? "out" : "in"}`;
-
-        if (typeof m.text === "string" && m.text.startsWith(IMG_PREFIX)) {
-          const img = document.createElement("img");
-          img.className = "bubble-img";
-          img.src = m.text.slice(IMG_PREFIX.length);
-          img.alt = "Image";
-          img.onclick = () => window.open(img.src, "_blank", "noopener");
-          b.appendChild(img);
-        } else {
-          const txt = document.createElement("span");
-          txt.textContent = m.text;
-          b.appendChild(txt);
-        }
-
-        const tm = document.createElement("span");
-        tm.className = "bubble-time";
-        tm.textContent = formatShortTime(m.created_at);
-
-        b.appendChild(tm);
-        messagesStream.appendChild(b);
-      }
-
-      if (forceScroll || wasAtBottom) {
-        messagesStream.scrollTop = messagesStream.scrollHeight;
-      }
-    }
-
-    async function sendRawMessage(peerId, text) {
-      await api("/api/messages", {
-        method: "POST",
-        body: JSON.stringify({ peer_id: peerId, text })
-      });
-    }
-
-    document.getElementById("composerForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!selectedPeer) return;
-      const text = msgInput.value.trim();
-      if (!text) return;
-      msgInput.value = "";
-      emojiPopover.classList.remove("open");
-      try {
-        await sendRawMessage(selectedPeer.id, text);
-        await Promise.all([fetchMessages(true), fetchChats()]);
-      } catch (err) {
-        showToast(err.message || "Failed to send message");
-      }
-    });
-
-    async function bootMessenger() {
-      authScreen.style.display = "none";
-      mainApp.classList.add("active");
-      await Promise.all([fetchChats(), fetchContacts()]);
-      renderLeftList();
-
-      if (syncTimer) clearInterval(syncTimer);
-      syncTimer = setInterval(async () => {
-        try {
-          await fetchChats();
-          if (selectedPeer) await fetchMessages(false);
-        } catch (_) {}
-      }, 2200);
-    }
-
-    (async function initSession() {
-      const savedToken = getToken();
-      if (!savedToken) return;
-      try {
-        const res = await fetch(`${API_BASE}/api/session`, {
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${savedToken}`,
-            "X-Session-Token": savedToken
-          }
-        });
-        if (res.status === 401 || res.status === 403) {
-          setToken("");
-          return;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data?.user) {
-          me = data.user;
-          if (me?.avatar_url) saveLocalAvatar(me.username, me.avatar_url);
-          await bootMessenger();
-        }
-      } catch (_) {}
-    })();
   </script>
 </body>
 </html>
