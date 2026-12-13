@@ -378,58 +378,6 @@
       text-overflow: ellipsis;
     }
 
-    .row-action-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text-main);
-      padding: 6px 10px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-
-    .row-action-btn.star {
-      border-color: var(--star-red-border);
-      background: var(--star-red-soft);
-      color: var(--star-text-bright);
-    }
-
-    .row-action-btn.star:hover {
-      background: rgba(220, 38, 38, 0.36);
-    }
-
-    .row-action-btn.add {
-      border-color: var(--red-dark);
-      background: var(--red-dark);
-      color: #fff;
-    }
-
-    .row-action-btn.add:hover {
-      background: var(--red);
-    }
-
-    .row-action-btn.remove {
-      border-color: rgba(239, 68, 68, 0.45);
-      background: var(--red-soft);
-      color: #ff6b6b;
-    }
-
-    .row-action-btn.remove:hover {
-      background: var(--red-dark);
-      color: #fff;
-    }
-
-    .row-item.selected .row-action-btn {
-      background: rgba(0, 0, 0, 0.35);
-      border-color: rgba(255, 255, 255, 0.3);
-      color: #fff;
-    }
-
     .icon-only-btn {
       width: 38px;
       height: 38px;
@@ -672,7 +620,7 @@
     }
 
     .peer-title { font-size: 15px; font-weight: 600; }
-    .peer-sub { font-size: 13px; color: var(--text-dim); }
+    .peer-sub { font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
 
     .messages-stream {
       flex: 1;
@@ -864,6 +812,7 @@
       .main-app.chat-open .left-col { display: none; }
       .main-app:not(.chat-open) .right-col { display: none; }
       .back-btn { display: inline-block; }
+      .peer-sub { max-width: 170px; }
     }
   </style>
 </head>
@@ -1006,6 +955,22 @@
       "linear-gradient(135deg, #fb7185, #be123c)"
     ];
 
+    function cleanNick(raw) {
+      return String(raw || "").trim().toLowerCase().replace(/^@/, "");
+    }
+
+    function isValidNick(u) {
+      return /^[a-z0-9_]{1,32}$/.test(u);
+    }
+
+    function userHandlesText(user) {
+      const list = Array.isArray(user?.usernames) && user.usernames.length
+        ? user.usernames
+        : [user?.username, user?.username_2, user?.username_3].map(cleanNick).filter(Boolean);
+      const unique = [...new Set(list)];
+      return unique.length ? unique.map(n => `@${n}`).join(" · ") : "@user";
+    }
+
     function createStarBadge(large = false) {
       const img = document.createElement("img");
       img.className = large ? "star-icon lg" : "star-icon";
@@ -1089,12 +1054,12 @@
       localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
     }
 
-    function moveLocalAvatarKey(oldUsername, newUsername) {
-      if (!oldUsername || !newUsername || oldUsername === newUsername) return;
+    function moveLocalAvatarKeys(oldUser, newUser) {
+      const names = [oldUser, newUser].map(cleanNick).filter(Boolean);
       const map = getAvatarsMap();
-      if (map[oldUsername]) {
-        map[newUsername] = map[oldUsername];
-        delete map[oldUsername];
+      const found = names.map(n => map[n]).find(Boolean);
+      if (found) {
+        names.forEach(n => { map[n] = found; });
         localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
       }
     }
@@ -1103,7 +1068,12 @@
       if (!user) return "";
       if (user.avatar_url) return user.avatar_url;
       const map = getAvatarsMap();
-      return (user.username && map[user.username]) || "";
+      const list = Array.isArray(user.usernames) ? user.usernames : [user.username, user.username_2, user.username_3];
+      for (const n of list) {
+        const k = cleanNick(n);
+        if (k && map[k]) return map[k];
+      }
+      return "";
     }
 
     function initials(name) {
@@ -1383,7 +1353,7 @@
 
       const subEl = document.createElement("div");
       subEl.className = "row-sub";
-      subEl.textContent = opts.subtitle || `@${user.username}`;
+      subEl.textContent = opts.subtitle || userHandlesText(user);
 
       meta.appendChild(top);
       meta.appendChild(subEl);
@@ -1447,7 +1417,7 @@
       un.style.color = "var(--text-dim)";
       un.style.fontSize = "13px";
       un.style.marginTop = "2px";
-      un.textContent = `@${me?.username || ""}`;
+      un.textContent = userHandlesText(me);
 
       const hint = document.createElement("div");
       hint.style.color = "var(--red)";
@@ -1476,15 +1446,19 @@
       `;
       starsCard.querySelector("#settingsStarsBalWrap").prepend(createStarBadge(false));
 
-      // Profile & Username Card
+      // Profile & 3 Usernames Card (1+ chars supported)
       const profCard = document.createElement("div");
       profCard.className = "settings-card";
       profCard.innerHTML = `
-        <h3>Profile & Username</h3>
+        <h3>Profile & Usernames (up to 3, 1+ chars)</h3>
         <label class="settings-label" for="inpNewDisplay">Display name</label>
         <input id="inpNewDisplay" class="settings-input" type="text" placeholder="Display name" maxlength="50" />
-        <label class="settings-label" for="inpNewUsername">Username (@)</label>
-        <input id="inpNewUsername" class="settings-input" type="text" placeholder="username (a-z, 0-9, _)" maxlength="32" />
+        <label class="settings-label" for="inpNewUsername1">Username #1</label>
+        <input id="inpNewUsername1" class="settings-input" type="text" placeholder="e.g. rold or r" maxlength="32" />
+        <label class="settings-label" for="inpNewUsername2">Username #2 (optional)</label>
+        <input id="inpNewUsername2" class="settings-input" type="text" placeholder="optional (1-32 chars)" maxlength="32" />
+        <label class="settings-label" for="inpNewUsername3">Username #3 (optional)</label>
+        <input id="inpNewUsername3" class="settings-input" type="text" placeholder="optional (1-32 chars)" maxlength="32" />
         <button id="btnSaveProfile" class="btn-red" type="button">Save profile</button>
         <div id="profileNote" class="status-note"></div>
       `;
@@ -1501,31 +1475,53 @@
       area.appendChild(box);
 
       const inpDisp = profCard.querySelector("#inpNewDisplay");
-      const inpUser = profCard.querySelector("#inpNewUsername");
+      const inpU1 = profCard.querySelector("#inpNewUsername1");
+      const inpU2 = profCard.querySelector("#inpNewUsername2");
+      const inpU3 = profCard.querySelector("#inpNewUsername3");
+
       inpDisp.value = me?.display_name || "";
-      inpUser.value = me?.username || "";
+      inpU1.value = me?.username || "";
+      inpU2.value = me?.username_2 || "";
+      inpU3.value = me?.username_3 || "";
 
       profCard.querySelector("#btnSaveProfile").addEventListener("click", async () => {
         const note = profCard.querySelector("#profileNote");
         const nextName = inpDisp.value.trim();
-        const nextUser = inpUser.value.trim().toLowerCase().replace(/^@/, "");
+        const u1 = cleanNick(inpU1.value);
+        const u2 = cleanNick(inpU2.value);
+        const u3 = cleanNick(inpU3.value);
+
         if (!nextName) {
           note.textContent = "Display name cannot be empty";
           return;
         }
-        if (!/^[a-z0-9_]{3,32}$/.test(nextUser)) {
-          note.textContent = "Username: 3-32 chars (a-z, 0-9, _)";
+        if (!isValidNick(u1)) {
+          note.textContent = "Username #1: 1-32 chars (a-z, 0-9, _)";
           return;
         }
+        if (u2 && !isValidNick(u2)) {
+          note.textContent = "Username #2: 1-32 chars (a-z, 0-9, _)";
+          return;
+        }
+        if (u3 && !isValidNick(u3)) {
+          note.textContent = "Username #3: 1-32 chars (a-z, 0-9, _)";
+          return;
+        }
+
         note.textContent = "Saving...";
         try {
           const oldUser = me.username;
           const res = await api("/api/profile", {
             method: "POST",
-            body: JSON.stringify({ display_name: nextName, username: nextUser })
+            body: JSON.stringify({
+              display_name: nextName,
+              username: u1,
+              username_2: u2 || null,
+              username_3: u3 || null
+            })
           });
           me = { ...me, ...res.user };
-          moveLocalAvatarKey(oldUser, me.username);
+          moveLocalAvatarKeys(oldUser, me.username);
           note.textContent = "Saved";
           showToast("Profile updated");
           renderLeftList();
@@ -1589,7 +1585,7 @@
       document.getElementById("mainApp").classList.add("chat-open");
 
       document.getElementById("peerName").textContent = user.display_name || user.username;
-      document.getElementById("peerUser").textContent = `@${user.username}`;
+      document.getElementById("peerUser").textContent = userHandlesText(user);
       renderAvatarEl(document.getElementById("peerAvatar"), user);
       updateTopContactButton();
 
@@ -1669,7 +1665,8 @@
 
     async function handleSendStarsPrompt() {
       if (!selectedPeer) return;
-      const input = prompt(`Send stars to @${selectedPeer.username} (Balance: ${Number(me?.stars || 0)}):`, "5");
+      const targetHandle = `@${selectedPeer.username}`;
+      const input = prompt(`Send stars to ${targetHandle} (Balance: ${Number(me?.stars || 0)}):`, "5");
       if (input === null) return;
       const amount = Math.floor(Number(input));
       if (!Number.isFinite(amount) || amount <= 0) {
@@ -1774,7 +1771,7 @@
       errEl.textContent = "";
 
       const display_name = document.getElementById("inpDisplay").value.trim();
-      const username = document.getElementById("inpUsername").value.trim().toLowerCase().replace(/^@/, "");
+      const username = cleanNick(document.getElementById("inpUsername").value);
       const password = document.getElementById("inpPassword").value;
 
       btn.disabled = true;
@@ -1882,7 +1879,13 @@
         saveLocalAvatar(me.username, dataUrl);
         const res = await api("/api/profile", {
           method: "POST",
-          body: JSON.stringify({ display_name: me.display_name, username: me.username, avatar_url: dataUrl })
+          body: JSON.stringify({
+            display_name: me.display_name,
+            username: me.username,
+            username_2: me.username_2 || null,
+            username_3: me.username_3 || null,
+            avatar_url: dataUrl
+          })
         });
         me = { ...me, ...res.user, avatar_url: res.user?.avatar_url || dataUrl };
         showToast("Avatar updated");
