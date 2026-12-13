@@ -67,6 +67,39 @@
       line-height: 1;
     }
 
+    /* Verified Admin Badge */
+    .verified-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--red-dark);
+      border: 1px solid var(--red);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      line-height: 1.2;
+      text-transform: lowercase;
+      flex-shrink: 0;
+      vertical-align: middle;
+    }
+
+    .name-with-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .name-with-badge > span:first-child {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     /* Auth Screen */
     .auth-screen {
       height: 100vh;
@@ -346,7 +379,7 @@
     .row-top {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
       gap: 6px;
       margin-bottom: 2px;
     }
@@ -354,9 +387,8 @@
     .row-name {
       font-size: 15px;
       font-weight: 500;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
     }
 
     .row-time {
@@ -368,6 +400,11 @@
     .row-item.selected .row-time,
     .row-item.selected .row-sub {
       color: rgba(255, 255, 255, 0.88);
+    }
+
+    .row-item.selected .verified-badge {
+      background: #000000;
+      border-color: rgba(255, 255, 255, 0.5);
     }
 
     .row-sub {
@@ -752,6 +789,14 @@
       background: var(--bg-hover);
     }
 
+    .icon-tool-btn img {
+      width: 22px;
+      height: 22px;
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+    }
+
     .composer-pill {
       flex: 1;
       background: var(--bg-card);
@@ -878,7 +923,7 @@
           <div class="chat-topbar-left">
             <button id="btnBack" class="back-btn" type="button">←</button>
             <div id="peerAvatar" class="avatar">R</div>
-            <div>
+            <div style="min-width:0;">
               <div id="peerName" class="peer-title">Name</div>
               <div id="peerUser" class="peer-sub">@username</div>
             </div>
@@ -900,8 +945,12 @@
         </div>
 
         <form id="composerForm" class="composer-area">
-          <button id="btnEmojiToggle" class="icon-tool-btn" type="button" title="Emojis">😀</button>
-          <button id="btnImagePick" class="icon-tool-btn" type="button" title="Image (max 10 MB)">🖼️</button>
+          <button id="btnEmojiToggle" class="icon-tool-btn" type="button" title="Emojis" aria-label="Emojis">
+            <img src="https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Emoji.png" alt="Emojis" onerror="this.replaceWith(document.createTextNode('😀'))" />
+          </button>
+          <button id="btnImagePick" class="icon-tool-btn" type="button" title="Image (max 10 MB)" aria-label="Image">
+            <img src="https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Photo.png" alt="Photo" onerror="this.replaceWith(document.createTextNode('🖼️'))" />
+          </button>
           <div class="composer-pill">
             <input id="msgInput" type="text" placeholder="Message" maxlength="2000" autocomplete="off" />
           </div>
@@ -921,6 +970,7 @@
     const API_BASE = "https://messenger-servers.rold-corporation.workers.dev";
     const STAR_ICON_URL = "https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Star.png";
     const CONTACT_ICON_URL = "https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Contact.png";
+    const ADMIN_USERNAME = "rold";
     const TOKEN_KEY = "rold_session_token";
     const COOKIE_TOKEN_NAME = "rold_session_token";
     const AVATAR_MAP_KEY = "rold_custom_avatars";
@@ -963,12 +1013,37 @@
       return /^[a-z0-9_]{1,32}$/.test(u);
     }
 
-    function userHandlesText(user) {
-      const list = Array.isArray(user?.usernames) && user.usernames.length
-        ? user.usernames
-        : [user?.username, user?.username_2, user?.username_3].map(cleanNick).filter(Boolean);
-      const unique = [...new Set(list)];
-      return unique.length ? unique.map(n => `@${n}`).join(" · ") : "@user";
+    function isVerifiedAdmin(user) {
+      return cleanNick(user?.username) === ADMIN_USERNAME;
+    }
+
+    function createVerifiedBadge() {
+      const badge = document.createElement("span");
+      badge.className = "verified-badge";
+      badge.textContent = "verified";
+      badge.title = "Verified Rold Admin";
+      return badge;
+    }
+
+    function renderNameWithBadge(container, user) {
+      container.innerHTML = "";
+      const wrap = document.createElement("span");
+      wrap.className = "name-with-badge";
+
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = user?.display_name || user?.username || "";
+      wrap.appendChild(titleSpan);
+
+      if (isVerifiedAdmin(user)) {
+        wrap.appendChild(createVerifiedBadge());
+      }
+
+      container.appendChild(wrap);
+    }
+
+    function userHandleText(user) {
+      const nick = cleanNick(user?.username);
+      return nick ? `@${nick}` : "@user";
     }
 
     function createStarBadge(large = false) {
@@ -1047,10 +1122,11 @@
     }
 
     function saveLocalAvatar(username, dataUrl) {
-      if (!username) return;
+      const key = cleanNick(username);
+      if (!key) return;
       const map = getAvatarsMap();
-      if (dataUrl) map[username] = dataUrl;
-      else delete map[username];
+      if (dataUrl) map[key] = dataUrl;
+      else delete map[key];
       localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
     }
 
@@ -1068,12 +1144,8 @@
       if (!user) return "";
       if (user.avatar_url) return user.avatar_url;
       const map = getAvatarsMap();
-      const list = Array.isArray(user.usernames) ? user.usernames : [user.username, user.username_2, user.username_3];
-      for (const n of list) {
-        const k = cleanNick(n);
-        if (k && map[k]) return map[k];
-      }
-      return "";
+      const k = cleanNick(user.username);
+      return k && map[k] ? map[k] : "";
     }
 
     function initials(name) {
@@ -1341,7 +1413,7 @@
 
       const nameEl = document.createElement("div");
       nameEl.className = "row-name";
-      nameEl.textContent = user.display_name || user.username;
+      renderNameWithBadge(nameEl, user);
       top.appendChild(nameEl);
 
       if (opts.time) {
@@ -1353,7 +1425,7 @@
 
       const subEl = document.createElement("div");
       subEl.className = "row-sub";
-      subEl.textContent = opts.subtitle || userHandlesText(user);
+      subEl.textContent = opts.subtitle || userHandleText(user);
 
       meta.appendChild(top);
       meta.appendChild(subEl);
@@ -1408,16 +1480,17 @@
       av.addEventListener("click", () => document.getElementById("hiddenAvatarPicker").click());
 
       const info = document.createElement("div");
+      info.style.minWidth = "0";
       const dn = document.createElement("div");
       dn.style.fontWeight = "700";
       dn.style.fontSize = "16px";
-      dn.textContent = me?.display_name || "";
+      renderNameWithBadge(dn, me);
 
       const un = document.createElement("div");
       un.style.color = "var(--text-dim)";
       un.style.fontSize = "13px";
       un.style.marginTop = "2px";
-      un.textContent = userHandlesText(me);
+      un.textContent = userHandleText(me);
 
       const hint = document.createElement("div");
       hint.style.color = "var(--red)";
@@ -1446,19 +1519,15 @@
       `;
       starsCard.querySelector("#settingsStarsBalWrap").prepend(createStarBadge(false));
 
-      // Profile & 3 Usernames Card (1+ chars supported)
+      // Profile & Single Username Card
       const profCard = document.createElement("div");
       profCard.className = "settings-card";
       profCard.innerHTML = `
-        <h3>Profile & Usernames (up to 3, 1+ chars)</h3>
+        <h3>Profile</h3>
         <label class="settings-label" for="inpNewDisplay">Display name</label>
         <input id="inpNewDisplay" class="settings-input" type="text" placeholder="Display name" maxlength="50" />
-        <label class="settings-label" for="inpNewUsername1">Username #1</label>
-        <input id="inpNewUsername1" class="settings-input" type="text" placeholder="e.g. rold or r" maxlength="32" />
-        <label class="settings-label" for="inpNewUsername2">Username #2 (optional)</label>
-        <input id="inpNewUsername2" class="settings-input" type="text" placeholder="optional (1-32 chars)" maxlength="32" />
-        <label class="settings-label" for="inpNewUsername3">Username #3 (optional)</label>
-        <input id="inpNewUsername3" class="settings-input" type="text" placeholder="optional (1-32 chars)" maxlength="32" />
+        <label class="settings-label" for="inpNewUsername">Username</label>
+        <input id="inpNewUsername" class="settings-input" type="text" placeholder="username (1-32 chars)" maxlength="32" />
         <button id="btnSaveProfile" class="btn-red" type="button">Save profile</button>
         <div id="profileNote" class="status-note"></div>
       `;
@@ -1475,36 +1544,22 @@
       area.appendChild(box);
 
       const inpDisp = profCard.querySelector("#inpNewDisplay");
-      const inpU1 = profCard.querySelector("#inpNewUsername1");
-      const inpU2 = profCard.querySelector("#inpNewUsername2");
-      const inpU3 = profCard.querySelector("#inpNewUsername3");
+      const inpUser = profCard.querySelector("#inpNewUsername");
 
       inpDisp.value = me?.display_name || "";
-      inpU1.value = me?.username || "";
-      inpU2.value = me?.username_2 || "";
-      inpU3.value = me?.username_3 || "";
+      inpUser.value = me?.username || "";
 
       profCard.querySelector("#btnSaveProfile").addEventListener("click", async () => {
         const note = profCard.querySelector("#profileNote");
         const nextName = inpDisp.value.trim();
-        const u1 = cleanNick(inpU1.value);
-        const u2 = cleanNick(inpU2.value);
-        const u3 = cleanNick(inpU3.value);
+        const nextUsername = cleanNick(inpUser.value);
 
         if (!nextName) {
           note.textContent = "Display name cannot be empty";
           return;
         }
-        if (!isValidNick(u1)) {
-          note.textContent = "Username #1: 1-32 chars (a-z, 0-9, _)";
-          return;
-        }
-        if (u2 && !isValidNick(u2)) {
-          note.textContent = "Username #2: 1-32 chars (a-z, 0-9, _)";
-          return;
-        }
-        if (u3 && !isValidNick(u3)) {
-          note.textContent = "Username #3: 1-32 chars (a-z, 0-9, _)";
+        if (!isValidNick(nextUsername)) {
+          note.textContent = "Username: 1-32 chars (a-z, 0-9, _)";
           return;
         }
 
@@ -1515,9 +1570,9 @@
             method: "POST",
             body: JSON.stringify({
               display_name: nextName,
-              username: u1,
-              username_2: u2 || null,
-              username_3: u3 || null
+              username: nextUsername,
+              username_2: null,
+              username_3: null
             })
           });
           me = { ...me, ...res.user };
@@ -1584,8 +1639,8 @@
       document.getElementById("activeChatBox").classList.add("visible");
       document.getElementById("mainApp").classList.add("chat-open");
 
-      document.getElementById("peerName").textContent = user.display_name || user.username;
-      document.getElementById("peerUser").textContent = userHandlesText(user);
+      renderNameWithBadge(document.getElementById("peerName"), user);
+      document.getElementById("peerUser").textContent = userHandleText(user);
       renderAvatarEl(document.getElementById("peerAvatar"), user);
       updateTopContactButton();
 
@@ -1734,6 +1789,7 @@
       const grid = document.getElementById("emojiGrid");
       const popover = document.getElementById("emojiPopover");
       const input = document.getElementById("msgInput");
+      const toggleBtn = document.getElementById("btnEmojiToggle");
 
       grid.innerHTML = "";
       EMOJIS.forEach(em => {
@@ -1748,13 +1804,13 @@
         grid.appendChild(btn);
       });
 
-      document.getElementById("btnEmojiToggle").addEventListener("click", (e) => {
+      toggleBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         popover.classList.toggle("open");
       });
 
       document.addEventListener("click", (e) => {
-        if (!popover.contains(e.target) && e.target.id !== "btnEmojiToggle") {
+        if (!popover.contains(e.target) && !toggleBtn.contains(e.target)) {
           popover.classList.remove("open");
         }
       });
@@ -1882,8 +1938,8 @@
           body: JSON.stringify({
             display_name: me.display_name,
             username: me.username,
-            username_2: me.username_2 || null,
-            username_3: me.username_3 || null,
+            username_2: null,
+            username_3: null,
             avatar_url: dataUrl
           })
         });
