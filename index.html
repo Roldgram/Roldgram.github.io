@@ -332,6 +332,45 @@
       text-overflow: ellipsis;
     }
 
+    .row-action-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .row-action-btn.add {
+      border-color: var(--red-dark);
+      background: var(--red-dark);
+      color: #fff;
+    }
+
+    .row-action-btn.add:hover {
+      background: var(--red);
+    }
+
+    .row-action-btn.remove {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: var(--red-soft);
+      color: #ff6b6b;
+    }
+
+    .row-action-btn.remove:hover {
+      background: var(--red-dark);
+      color: #fff;
+    }
+
+    .row-item.selected .row-action-btn {
+      background: rgba(0, 0, 0, 0.35);
+      border-color: rgba(255, 255, 255, 0.3);
+      color: #fff;
+    }
+
     /* Settings Panel */
     .settings-box {
       padding: 16px 14px;
@@ -458,8 +497,16 @@
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
       flex-shrink: 0;
+    }
+
+    .chat-topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
     }
 
     .back-btn {
@@ -568,6 +615,21 @@
     .send-circle:hover { background: var(--red); }
     .send-circle svg { width: 21px; height: 21px; fill: currentColor; margin-left: 2px; }
 
+    .toast-bar {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--bg-card);
+      border: 1px solid var(--red-dark);
+      color: var(--text-main);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      display: none;
+      z-index: 50;
+    }
+
     @media (max-width: 820px) {
       .main-app.active { grid-template-columns: 1fr; }
       .messages-stream { padding: 14px 14px; }
@@ -633,12 +695,15 @@
 
       <div id="activeChatBox" class="active-chat-box">
         <header class="chat-topbar">
-          <button id="btnBack" class="back-btn" type="button">←</button>
-          <div id="peerAvatar" class="avatar">R</div>
-          <div>
-            <div id="peerName" class="peer-title">Name</div>
-            <div id="peerUser" class="peer-sub">@username</div>
+          <div class="chat-topbar-left">
+            <button id="btnBack" class="back-btn" type="button">←</button>
+            <div id="peerAvatar" class="avatar">R</div>
+            <div>
+              <div id="peerName" class="peer-title">Name</div>
+              <div id="peerUser" class="peer-sub">@username</div>
+            </div>
           </div>
+          <button id="btnTopContactToggle" class="row-action-btn" type="button">Add contact</button>
         </header>
 
         <div id="messagesStream" class="messages-stream"></div>
@@ -655,6 +720,7 @@
     </main>
   </section>
 
+  <div id="toastBar" class="toast-bar"></div>
   <input id="hiddenAvatarPicker" type="file" accept="image/*" style="display:none;" />
 
   <script>
@@ -672,6 +738,7 @@
     let isSearching = false;
     let syncTimer = null;
     let searchDebounce = null;
+    let toastTimer = null;
 
     const RED_GRADIENTS = [
       "linear-gradient(135deg, #ef4444, #991b1b)",
@@ -679,6 +746,14 @@
       "linear-gradient(135deg, #dc2626, #450a0a)",
       "linear-gradient(135deg, #fb7185, #be123c)"
     ];
+
+    function showToast(msg) {
+      const bar = document.getElementById("toastBar");
+      bar.textContent = msg;
+      bar.style.display = "block";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { bar.style.display = "none"; }, 2800);
+    }
 
     function getAvatarsMap() {
       try { return JSON.parse(localStorage.getItem(AVATAR_MAP_KEY) || "{}"); }
@@ -728,8 +803,32 @@
 
       const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       return data;
+    }
+
+    function isContact(userId) {
+      return contactsCache.some(c => c.id === userId);
+    }
+
+    async function addContactById(userId) {
+      await api("/api/contacts", {
+        method: "POST",
+        body: JSON.stringify({ contact_id: userId })
+      });
+      await fetchContacts();
+      updateTopContactButton();
+      renderLeftList();
+    }
+
+    async function removeContactById(userId) {
+      await api("/api/contacts/remove", {
+        method: "POST",
+        body: JSON.stringify({ contact_id: userId })
+      });
+      await fetchContacts();
+      updateTopContactButton();
+      renderLeftList();
     }
 
     // Auth
@@ -775,20 +874,20 @@
         me = data.user;
         await bootMessenger();
       } catch (err) {
-        authErr.textContent = err.message;
+        authErr.textContent = err.message || "Authentication failed";
       } finally {
         btnAuthSubmit.disabled = false;
       }
     });
 
-    // Avatar file picker triggered by clicking avatar
+    // Avatar file picker
     const hiddenAvatarPicker = document.getElementById("hiddenAvatarPicker");
     hiddenAvatarPicker.addEventListener("change", (e) => {
       const file = e.target.files?.[0];
       if (!file || !me) return;
       if (file.size > 1500000) {
         const st = document.getElementById("avStatus");
-        if (st) st.textContent = "Max size is 1.5 MB";
+        if (st) st.textContent = "Max file size is 1.5 MB";
         return;
       }
       const reader = new FileReader();
@@ -837,7 +936,9 @@
           const data = await api(`/api/users/search?q=${encodeURIComponent(q)}`);
           searchResults = data.users || [];
           renderLeftList();
-        } catch (_) {}
+        } catch (err) {
+          showToast(err.message || "Search failed");
+        }
       }, 200);
     });
 
@@ -846,7 +947,7 @@
       return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     }
 
-    function makeUserRow({ id, display_name, username, sub, time }) {
+    function makeUserRow({ id, display_name, username, sub, time, actionType }) {
       const row = document.createElement("div");
       row.className = "row-item" + (selectedPeer && selectedPeer.id === id ? " selected" : "");
 
@@ -880,6 +981,41 @@
       row.appendChild(av);
       row.appendChild(meta);
 
+      if (actionType === "toggle-contact") {
+        const saved = isContact(id);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `row-action-btn ${saved ? "remove" : "add"}`;
+        btn.textContent = saved ? "Remove" : "Add";
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          try {
+            if (isContact(id)) {
+              await removeContactById(id);
+            } else {
+              await addContactById(id);
+            }
+          } catch (err) {
+            showToast(err.message || "Action failed");
+          }
+        };
+        row.appendChild(btn);
+      } else if (actionType === "remove-contact") {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "row-action-btn remove";
+        btn.textContent = "Delete";
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          try {
+            await removeContactById(id);
+          } catch (err) {
+            showToast(err.message || "Failed to delete contact");
+          }
+        };
+        row.appendChild(btn);
+      }
+
       row.onclick = () => openDirectChat({ id, display_name, username });
       return row;
     }
@@ -902,7 +1038,8 @@
             id: u.id,
             display_name: u.display_name,
             username: u.username,
-            sub: `@${u.username}`
+            sub: `@${u.username}`,
+            actionType: "toggle-contact"
           }));
         }
         return;
@@ -933,7 +1070,7 @@
         listArea.appendChild(title);
 
         if (!contactsCache.length) {
-          listArea.innerHTML += `<div class="empty-box">No contacts yet</div>`;
+          listArea.innerHTML += `<div class="empty-box">No contacts added</div>`;
           return;
         }
         for (const u of contactsCache) {
@@ -941,7 +1078,8 @@
             id: u.id,
             display_name: u.display_name,
             username: u.username,
-            sub: `@${u.username}`
+            sub: `@${u.username}`,
+            actionType: "remove-contact"
           }));
         }
         return;
@@ -1012,7 +1150,7 @@
           st.textContent = "Saved";
           renderLeftList();
         } catch (err) {
-          st.textContent = err.message;
+          st.textContent = err.message || "Update failed";
         }
       };
     }
@@ -1033,6 +1171,27 @@
     const peerUser = document.getElementById("peerUser");
     const messagesStream = document.getElementById("messagesStream");
     const msgInput = document.getElementById("msgInput");
+    const btnTopContactToggle = document.getElementById("btnTopContactToggle");
+
+    function updateTopContactButton() {
+      if (!selectedPeer) return;
+      const saved = isContact(selectedPeer.id);
+      btnTopContactToggle.className = `row-action-btn ${saved ? "remove" : "add"}`;
+      btnTopContactToggle.textContent = saved ? "Remove contact" : "Add contact";
+    }
+
+    btnTopContactToggle.onclick = async () => {
+      if (!selectedPeer) return;
+      try {
+        if (isContact(selectedPeer.id)) {
+          await removeContactById(selectedPeer.id);
+        } else {
+          await addContactById(selectedPeer.id);
+        }
+      } catch (err) {
+        showToast(err.message || "Action failed");
+      }
+    };
 
     document.getElementById("btnBack").onclick = () => {
       mainApp.classList.remove("chat-open");
@@ -1054,6 +1213,7 @@
       renderAvatarEl(peerAvatar, user);
       peerName.textContent = user.display_name;
       peerUser.textContent = `@${user.username}`;
+      updateTopContactButton();
 
       await fetchMessages(true);
       msgInput.focus();
@@ -1068,6 +1228,7 @@
     async function fetchContacts() {
       const data = await api("/api/contacts");
       contactsCache = data.contacts || [];
+      updateTopContactButton();
       if (!isSearching && activeTab === "contacts") renderLeftList();
     }
 
@@ -1113,7 +1274,7 @@
         });
         await Promise.all([fetchMessages(true), fetchChats()]);
       } catch (err) {
-        alert(err.message);
+        showToast(err.message || "Failed to send message");
       }
     });
 
