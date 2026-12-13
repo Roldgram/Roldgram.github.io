@@ -463,6 +463,7 @@
       flex-direction: column;
       height: 100vh;
       background: var(--bg-pure);
+      position: relative;
     }
 
     .no-chat-state {
@@ -486,6 +487,7 @@
       display: none;
       flex-direction: column;
       height: 100vh;
+      position: relative;
     }
 
     .active-chat-box.visible { display: flex; }
@@ -509,6 +511,13 @@
       min-width: 0;
     }
 
+    .chat-topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
     .back-btn {
       display: none;
       background: none;
@@ -528,6 +537,31 @@
 
     .peer-title { font-size: 15px; font-weight: 600; }
     .peer-sub { font-size: 13px; color: var(--text-dim); }
+
+    /* Beta Call Banner */
+    .call-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: rgba(220, 38, 38, 0.14);
+      border-bottom: 1px solid rgba(239, 68, 68, 0.45);
+      flex-shrink: 0;
+    }
+
+    .call-bar.active { display: flex; }
+
+    .call-info {
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .call-actions {
+      display: flex;
+      gap: 8px;
+    }
 
     .messages-stream {
       flex: 1;
@@ -562,6 +596,16 @@
       border-bottom-right-radius: 5px;
     }
 
+    .bubble-img {
+      display: block;
+      max-width: 100%;
+      max-height: 320px;
+      border-radius: 10px;
+      margin-bottom: 4px;
+      object-fit: cover;
+      cursor: pointer;
+    }
+
     .bubble-time {
       float: right;
       margin-left: 10px;
@@ -570,12 +614,73 @@
       color: rgba(255, 255, 255, 0.7);
     }
 
+    /* Emoji Picker */
+    .emoji-popover {
+      display: none;
+      position: absolute;
+      bottom: 76px;
+      left: 10%;
+      width: min(320px, calc(100% - 24px));
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      z-index: 25;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+    }
+
+    .emoji-popover.open { display: block; }
+
+    .emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 4px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .emoji-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 20px;
+      height: 34px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .emoji-btn:hover { background: var(--bg-hover); }
+
     .composer-area {
       padding: 10px 10% 16px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       background: var(--bg-pure);
+      flex-shrink: 0;
+    }
+
+    .icon-tool-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .icon-tool-btn:hover {
+      border-color: var(--red);
+      background: var(--bg-hover);
     }
 
     .composer-pill {
@@ -634,6 +739,7 @@
       .main-app.active { grid-template-columns: 1fr; }
       .messages-stream { padding: 14px 14px; }
       .composer-area { padding: 8px 12px 12px; }
+      .emoji-popover { left: 12px; bottom: 70px; }
       .main-app.chat-open .left-col { display: none; }
       .main-app:not(.chat-open) .right-col { display: none; }
       .back-btn { display: inline-block; }
@@ -703,14 +809,32 @@
               <div id="peerUser" class="peer-sub">@username</div>
             </div>
           </div>
-          <button id="btnTopContactToggle" class="row-action-btn" type="button">Add contact</button>
+          <div class="chat-topbar-actions">
+            <button id="btnBetaCall" class="row-action-btn add" type="button">Beta Call</button>
+            <button id="btnTopContactToggle" class="row-action-btn" type="button">Add contact</button>
+          </div>
         </header>
+
+        <div id="callBar" class="call-bar">
+          <div id="callStatusText" class="call-info">Beta call</div>
+          <div id="callActions" class="call-actions">
+            <button id="btnAcceptCall" class="row-action-btn add" type="button" style="display:none;">Accept</button>
+            <button id="btnMuteCall" class="row-action-btn" type="button">Mute</button>
+            <button id="btnHangupCall" class="row-action-btn remove" type="button">Hang up</button>
+          </div>
+        </div>
 
         <div id="messagesStream" class="messages-stream"></div>
 
+        <div id="emojiPopover" class="emoji-popover">
+          <div id="emojiGrid" class="emoji-grid"></div>
+        </div>
+
         <form id="composerForm" class="composer-area">
+          <button id="btnEmojiToggle" class="icon-tool-btn" type="button" title="Emojis">😀</button>
+          <button id="btnImagePick" class="icon-tool-btn" type="button" title="Image (max 10 MB)">🖼️</button>
           <div class="composer-pill">
-            <input id="msgInput" type="text" placeholder="Message" maxlength="2000" autocomplete="off" required />
+            <input id="msgInput" type="text" placeholder="Message" maxlength="2000" autocomplete="off" />
           </div>
           <button class="send-circle" type="submit" title="Send">
             <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
@@ -720,13 +844,25 @@
     </main>
   </section>
 
+  <audio id="remoteAudio" autoplay playsinline></audio>
   <div id="toastBar" class="toast-bar"></div>
   <input id="hiddenAvatarPicker" type="file" accept="image/*" style="display:none;" />
+  <input id="hiddenChatImagePicker" type="file" accept="image/*" style="display:none;" />
 
   <script>
     const API_BASE = "https://messenger-servers.rold-corporation.workers.dev";
     const TOKEN_KEY = "rold_session_token";
     const AVATAR_MAP_KEY = "rold_custom_avatars";
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    const SIGNAL_PREFIX = "__ROLD_SIGNAL__:";
+    const IMG_PREFIX = "__ROLD_IMG__:";
+
+    const EMOJIS = [
+      "😀","😂","🤣","😍","😎","🔥","💯","🚀",
+      "👍","👎","🙏","❤️","💔","🎉","⚡","👀",
+      "🤝","🫡","😈","💀","🤡","🥳","😴","🤯",
+      "🍕","🎮","🎧","📱","🖤","🔴","✅","❌"
+    ];
 
     let authMode = "login";
     let me = null;
@@ -739,6 +875,14 @@
     let syncTimer = null;
     let searchDebounce = null;
     let toastTimer = null;
+    let seenSignalIds = new Set();
+
+    // WebRTC beta call state
+    let pc = null;
+    let localStream = null;
+    let pendingIncomingOffer = null;
+    let callPeerId = null;
+    let callMuted = false;
 
     const RED_GRADIENTS = [
       "linear-gradient(135deg, #ef4444, #991b1b)",
@@ -885,9 +1029,9 @@
     hiddenAvatarPicker.addEventListener("change", (e) => {
       const file = e.target.files?.[0];
       if (!file || !me) return;
-      if (file.size > 1500000) {
+      if (file.size > MAX_IMAGE_BYTES) {
         const st = document.getElementById("avStatus");
-        if (st) st.textContent = "Max file size is 1.5 MB";
+        if (st) st.textContent = "Max image size is 10 MB";
         return;
       }
       const reader = new FileReader();
@@ -945,6 +1089,12 @@
     function formatShortTime(iso) {
       if (!iso) return "";
       return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function formatPreviewText(rawText) {
+      if (!rawText) return "";
+      if (rawText.startsWith(IMG_PREFIX)) return "Photo";
+      return rawText;
     }
 
     function makeUserRow({ id, display_name, username, sub, time, actionType }) {
@@ -1056,7 +1206,7 @@
             id: c.id,
             display_name: c.display_name,
             username: c.username,
-            sub: `${prefix}${c.last_text || ""}`,
+            sub: `${prefix}${formatPreviewText(c.last_text)}`,
             time: formatShortTime(c.last_time)
           }));
         }
@@ -1120,11 +1270,22 @@
       `;
       box.appendChild(nickCard);
 
+      const userCard = document.createElement("div");
+      userCard.className = "settings-card";
+      userCard.innerHTML = `
+        <h3>Username</h3>
+        <input id="setUserInput" class="settings-input" type="text" maxlength="32" value="${escapeAttr(me.username)}" placeholder="username" />
+        <button id="btnSaveUser" class="btn-red" type="button">Update username</button>
+        <div id="userStatus" class="status-note"></div>
+      `;
+      box.appendChild(userCard);
+
       const outBtn = document.createElement("button");
       outBtn.className = "btn-outline-red";
       outBtn.type = "button";
       outBtn.textContent = "Log out";
       outBtn.onclick = async () => {
+        hangupCall(false);
         try { await api("/api/logout", { method: "POST" }); } catch (_) {}
         setToken("");
         me = null;
@@ -1153,6 +1314,39 @@
           st.textContent = err.message || "Update failed";
         }
       };
+
+      document.getElementById("btnSaveUser").onclick = async () => {
+        const raw = document.getElementById("setUserInput").value.trim().toLowerCase().replace(/^@/, "");
+        const st = document.getElementById("userStatus");
+        if (!/^[a-z0-9_]{3,32}$/.test(raw)) {
+          st.textContent = "Username must be 3-32 characters (a-z, 0-9, _)";
+          return;
+        }
+        try {
+          let data;
+          try {
+            data = await api("/api/profile/username", {
+              method: "POST",
+              body: JSON.stringify({ username: raw })
+            });
+          } catch (_) {
+            data = await api("/api/profile", {
+              method: "POST",
+              body: JSON.stringify({ username: raw })
+            });
+          }
+          const map = getAvatarsMap();
+          if (map[me.username] && !map[raw]) {
+            map[raw] = map[me.username];
+            localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
+          }
+          me = { ...me, ...(data.user || {}), username: data.user?.username || raw };
+          st.textContent = "Username updated";
+          renderLeftList();
+        } catch (err) {
+          st.textContent = err.message || "Failed to update username";
+        }
+      };
     }
 
     function escapeHtml(s) {
@@ -1163,6 +1357,222 @@
       return String(s || "").replace(/"/g, "&quot;");
     }
 
+    // Emoji Picker
+    const emojiPopover = document.getElementById("emojiPopover");
+    const emojiGrid = document.getElementById("emojiGrid");
+    const msgInput = document.getElementById("msgInput");
+
+    EMOJIS.forEach((em) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "emoji-btn";
+      b.textContent = em;
+      b.onclick = () => {
+        const start = msgInput.selectionStart ?? msgInput.value.length;
+        const end = msgInput.selectionEnd ?? msgInput.value.length;
+        msgInput.value = msgInput.value.slice(0, start) + em + msgInput.value.slice(end);
+        msgInput.focus();
+        const pos = start + em.length;
+        msgInput.setSelectionRange(pos, pos);
+      };
+      emojiGrid.appendChild(b);
+    });
+
+    document.getElementById("btnEmojiToggle").onclick = (e) => {
+      e.stopPropagation();
+      emojiPopover.classList.toggle("open");
+    };
+
+    document.addEventListener("click", (e) => {
+      if (!emojiPopover.contains(e.target) && e.target.id !== "btnEmojiToggle") {
+        emojiPopover.classList.remove("open");
+      }
+    });
+
+    // Images (up to 10 MB)
+    const hiddenChatImagePicker = document.getElementById("hiddenChatImagePicker");
+    document.getElementById("btnImagePick").onclick = () => {
+      if (!selectedPeer) return;
+      hiddenChatImagePicker.click();
+    };
+
+    hiddenChatImagePicker.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !selectedPeer) return;
+      if (!file.type.startsWith("image/")) {
+        showToast("Only image files are supported");
+        e.target.value = "";
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        showToast("Image size exceeds 10 MB limit");
+        e.target.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          await sendRawMessage(selectedPeer.id, `${IMG_PREFIX}${reader.result}`);
+          await Promise.all([fetchMessages(true), fetchChats()]);
+        } catch (err) {
+          showToast(err.message || "Failed to send image");
+        }
+      };
+      reader.readAsDataURL(file);
+      e.target.value = "";
+    });
+
+    // Beta WebRTC Calls via signaling messages
+    const callBar = document.getElementById("callBar");
+    const callStatusText = document.getElementById("callStatusText");
+    const btnAcceptCall = document.getElementById("btnAcceptCall");
+    const btnMuteCall = document.getElementById("btnMuteCall");
+    const btnHangupCall = document.getElementById("btnHangupCall");
+    const remoteAudio = document.getElementById("remoteAudio");
+
+    function showCallBar(text, showAccept = false) {
+      callStatusText.textContent = text;
+      btnAcceptCall.style.display = showAccept ? "inline-block" : "none";
+      callBar.classList.add("active");
+    }
+
+    function hideCallBar() {
+      callBar.classList.remove("active");
+      btnAcceptCall.style.display = "none";
+      callMuted = false;
+      btnMuteCall.textContent = "Mute";
+    }
+
+    async function sendSignal(peerId, payload) {
+      await api("/api/messages", {
+        method: "POST",
+        body: JSON.stringify({
+          peer_id: peerId,
+          text: `${SIGNAL_PREFIX}${JSON.stringify(payload)}`
+        })
+      });
+    }
+
+    function createPeerConnection(peerId) {
+      const conn = new RTCPeerConnection({
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+      });
+      conn.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          sendSignal(peerId, { type: "ice", candidate: ev.candidate }).catch(() => {});
+        }
+      };
+      conn.ontrack = (ev) => {
+        remoteAudio.srcObject = ev.streams[0];
+        showCallBar(`Beta call connected (${selectedPeer?.display_name || "Peer"})`, false);
+      };
+      return conn;
+    }
+
+    async function ensureLocalAudio() {
+      if (!localStream) {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      }
+      return localStream;
+    }
+
+    document.getElementById("btnBetaCall").onclick = async () => {
+      if (!selectedPeer) return;
+      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+        showToast("Beta calls are not supported in this browser");
+        return;
+      }
+      try {
+        hangupCall(false);
+        callPeerId = selectedPeer.id;
+        const stream = await ensureLocalAudio();
+        pc = createPeerConnection(selectedPeer.id);
+        stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await sendSignal(selectedPeer.id, { type: "offer", sdp: offer });
+        showCallBar(`Calling ${selectedPeer.display_name} (Beta)...`, false);
+      } catch (err) {
+        showToast(err.message || "Microphone permission denied");
+        hangupCall(false);
+      }
+    };
+
+    btnAcceptCall.onclick = async () => {
+      if (!pendingIncomingOffer) return;
+      const { fromId, sdp } = pendingIncomingOffer;
+      pendingIncomingOffer = null;
+      try {
+        callPeerId = fromId;
+        const stream = await ensureLocalAudio();
+        pc = createPeerConnection(fromId);
+        stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+        await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await sendSignal(fromId, { type: "answer", sdp: answer });
+        showCallBar("Beta call active...", false);
+      } catch (err) {
+        showToast(err.message || "Failed to accept beta call");
+        hangupCall(false);
+      }
+    };
+
+    btnMuteCall.onclick = () => {
+      if (!localStream) return;
+      callMuted = !callMuted;
+      localStream.getAudioTracks().forEach(t => { t.enabled = !callMuted; });
+      btnMuteCall.textContent = callMuted ? "Unmute" : "Mute";
+    };
+
+    function hangupCall(notifyPeer = true) {
+      if (notifyPeer && callPeerId) {
+        sendSignal(callPeerId, { type: "hangup" }).catch(() => {});
+      }
+      if (pc) {
+        pc.close();
+        pc = null;
+      }
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+      }
+      remoteAudio.srcObject = null;
+      pendingIncomingOffer = null;
+      callPeerId = null;
+      hideCallBar();
+    }
+
+    btnHangupCall.onclick = () => hangupCall(true);
+
+    async function handleSignalMessage(m) {
+      if (m.sender_id === me.id) return;
+      if (seenSignalIds.has(m.id)) return;
+      seenSignalIds.add(m.id);
+
+      let sig;
+      try {
+        sig = JSON.parse(m.text.slice(SIGNAL_PREFIX.length));
+      } catch (_) {
+        return;
+      }
+
+      if (sig.type === "offer") {
+        pendingIncomingOffer = { fromId: m.sender_id, sdp: sig.sdp };
+        showCallBar(`Incoming beta call from user #${m.sender_id}`, true);
+      } else if (sig.type === "answer" && pc) {
+        await pc.setRemoteDescription(new RTCSessionDescription(sig.sdp)).catch(() => {});
+        showCallBar("Beta call active...", false);
+      } else if (sig.type === "ice" && pc && sig.candidate) {
+        await pc.addIceCandidate(new RTCIceCandidate(sig.candidate)).catch(() => {});
+      } else if (sig.type === "hangup") {
+        hangupCall(false);
+        showToast("Beta call ended");
+      }
+    }
+
     // Chat
     const noChatState = document.getElementById("noChatState");
     const activeChatBox = document.getElementById("activeChatBox");
@@ -1170,7 +1580,6 @@
     const peerName = document.getElementById("peerName");
     const peerUser = document.getElementById("peerUser");
     const messagesStream = document.getElementById("messagesStream");
-    const msgInput = document.getElementById("msgInput");
     const btnTopContactToggle = document.getElementById("btnTopContactToggle");
 
     function updateTopContactButton() {
@@ -1236,22 +1645,40 @@
       if (!selectedPeer) return;
       const wasAtBottom = messagesStream.scrollHeight - messagesStream.scrollTop - messagesStream.clientHeight < 60;
       const data = await api(`/api/messages?peer_id=${selectedPeer.id}`);
-      const list = data.messages || [];
+      const rawList = data.messages || [];
+      const visibleList = [];
+
+      for (const m of rawList) {
+        if (typeof m.text === "string" && m.text.startsWith(SIGNAL_PREFIX)) {
+          await handleSignalMessage(m);
+        } else {
+          visibleList.push(m);
+        }
+      }
 
       messagesStream.innerHTML = "";
-      for (const m of list) {
+      for (const m of visibleList) {
         const isMine = m.sender_id === me.id;
         const b = document.createElement("div");
         b.className = `bubble ${isMine ? "out" : "in"}`;
 
-        const txt = document.createElement("span");
-        txt.textContent = m.text;
+        if (typeof m.text === "string" && m.text.startsWith(IMG_PREFIX)) {
+          const img = document.createElement("img");
+          img.className = "bubble-img";
+          img.src = m.text.slice(IMG_PREFIX.length);
+          img.alt = "Image";
+          img.onclick = () => window.open(img.src, "_blank", "noopener");
+          b.appendChild(img);
+        } else {
+          const txt = document.createElement("span");
+          txt.textContent = m.text;
+          b.appendChild(txt);
+        }
 
         const tm = document.createElement("span");
         tm.className = "bubble-time";
         tm.textContent = formatShortTime(m.created_at);
 
-        b.appendChild(txt);
         b.appendChild(tm);
         messagesStream.appendChild(b);
       }
@@ -1261,17 +1688,22 @@
       }
     }
 
+    async function sendRawMessage(peerId, text) {
+      await api("/api/messages", {
+        method: "POST",
+        body: JSON.stringify({ peer_id: peerId, text })
+      });
+    }
+
     document.getElementById("composerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!selectedPeer) return;
       const text = msgInput.value.trim();
       if (!text) return;
       msgInput.value = "";
+      emojiPopover.classList.remove("open");
       try {
-        await api("/api/messages", {
-          method: "POST",
-          body: JSON.stringify({ peer_id: selectedPeer.id, text })
-        });
+        await sendRawMessage(selectedPeer.id, text);
         await Promise.all([fetchMessages(true), fetchChats()]);
       } catch (err) {
         showToast(err.message || "Failed to send message");
