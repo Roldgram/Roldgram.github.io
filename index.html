@@ -464,7 +464,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       padding: 10px 12px;
       border-radius: 10px;
       background: var(--gold-soft);
@@ -480,11 +480,17 @@
       gap: 7px;
     }
 
-    .quick-grant-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      margin-bottom: 10px;
+    .stars-subhint {
+      font-size: 12px;
+      color: var(--text-dim);
+      line-height: 1.4;
+    }
+
+    .settings-label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 5px;
     }
 
     .settings-input {
@@ -909,7 +915,6 @@
 
   <script>
     const API_BASE = "https://messenger-servers.rold-corporation.workers.dev";
-    const LOGO_URL = "https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Rold.png";
     const STAR_ICON_URL = "https://raw.githubusercontent.com/roldgram/roldgram.github.io/refs/heads/main/Star.png";
     const TOKEN_KEY = "rold_session_token";
     const COOKIE_TOKEN_NAME = "rold_session_token";
@@ -934,6 +939,7 @@
     let searchResults = [];
     let isSearching = false;
     let syncTimer = null;
+    let minuteStarTimer = null;
     let searchDebounce = null;
     let toastTimer = null;
 
@@ -1013,6 +1019,16 @@
       localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
     }
 
+    function moveLocalAvatarKey(oldUsername, newUsername) {
+      if (!oldUsername || !newUsername || oldUsername === newUsername) return;
+      const map = getAvatarsMap();
+      if (map[oldUsername]) {
+        map[newUsername] = map[oldUsername];
+        delete map[oldUsername];
+        localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
+      }
+    }
+
     function resolveAvatarSrc(user) {
       if (!user) return "";
       if (user.avatar_url) return user.avatar_url;
@@ -1046,6 +1062,564 @@
       }
     }
 
+    async function api(path, options = {}) {
+      const token = getToken();
+      const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+      };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+        headers["X-Session-Token"] = token;
+      }
+
+      const res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function formatPreview(text, isMine) {
+      if (!text) return "";
+      if (text.startsWith(IMG_PREFIX)) {
+        return isMine ? "You: 📷 Photo" : "📷 Photo";
+      }
+      if (text.startsWith(STAR_MSG_PREFIX)) {
+        const amt = Number(text.slice(STAR_MSG_PREFIX.length) || 0);
+        return isMine ? `You sent ${amt} stars` : `Received ${amt} stars`;
+      }
+      return isMine ? `You: ${text}` : text;
+    }
+
+    function isContact(userId) {
+      return contactsCache.some(c => Number(c.id) === Number(userId));
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById("btnModeLogin").classList.toggle("active", mode === "login");
+      document.getElementById("btnModeRegister").classList.toggle("active", mode === "register");
+      document.getElementById("fieldDisplay").style.display = mode === "register" ? "block" : "none";
+      document.getElementById("authErr").textContent = "";
+    }
+
+    function showMainApp() {
+      document.getElementById("authScreen").style.display = "none";
+      document.getElementById("mainApp").classList.add("active");
+      syncStarsUI();
+      startSyncLoop();
+      startMinuteStarsLoop();
+      refreshAll();
+    }
+
+    function showAuthScreen() {
+      stopSyncLoop();
+      stopMinuteStarsLoop();
+      selectedPeer = null;
+      document.getElementById("mainApp").classList.remove("active", "chat-open");
+      document.getElementById("authScreen").style.display = "flex";
+    }
+
+    function startSyncLoop() {
+      stopSyncLoop();
+      syncTimer = setInterval(async () => {
+        if (!me) return;
+        try {
+          const s = await api("/api/session");
+          if (s.user) {
+            me = { ...me, ...s.user };
+            syncStarsUI();
+          }
+          await loadChats();
+          if (selectedPeer) {
+            await loadMessages(selectedPeer.id, false);
+          }
+        } catch (_) {}
+      }, 4000);
+    }
+
+    function stopSyncLoop() {
+      if (syncTimer) {
+        clearInterval(syncTimer);
+        syncTimer = null;
+      }
+    }
+
+    async function claimMinuteStars(silent = false) {
+      if (!me || !getToken()) return;
+      try {
+        const res = await api("/api/stars/claim-minute", { method: "POST" });
+        if (typeof res.stars === "number") {
+          me.stars = res.stars;
+          syncStarsUI();
+        }
+        if (res.granted > 0 && !silent) {
+          showToast(`+${res.granted} stars`);
+        }
+      } catch (_) {}
+    }
+
+    function startMinuteStarsLoop() {
+      stopMinuteStarsLoop();
+      claimMinuteStars(true);
+      minuteStarTimer = setInterval(() => {
+        claimMinuteStars(false);
+      }, 60 * 1000);
+    }
+
+    function stopMinuteStarsLoop() {
+      if (minuteStarTimer) {
+        clearInterval(minuteStarTimer);
+        minuteStarTimer = null;
+      }
+    }
+
+    async function refreshAll() {
+      try {
+        const [chatsRes, contactsRes] = await Promise.all([
+          api("/api/chats"),
+          api("/api/contacts")
+        ]);
+        chatsCache = chatsRes.chats || [];
+        contactsCache = contactsRes.contacts || [];
+        renderLeftList();
+        updateTopContactButton();
+      } catch (err) {
+        if (err.message === "Unauthorized") {
+          setToken("");
+          me = null;
+          showAuthScreen();
+        }
+      }
+    }
+
+    async function loadChats() {
+      const res = await api("/api/chats");
+      chatsCache = res.chats || [];
+      if (activeTab === "chats" && !isSearching) {
+        renderLeftList();
+      }
+    }
+
+    async function loadContacts() {
+      const res = await api("/api/contacts");
+      contactsCache = res.contacts || [];
+      if (activeTab === "contacts" && !isSearching) {
+        renderLeftList();
+      }
+      updateTopContactButton();
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById("tabChats").classList.toggle("active", tab === "chats");
+      document.getElementById("tabContacts").classList.toggle("active", tab === "contacts");
+      document.getElementById("tabSettings").classList.toggle("active", tab === "settings");
+      renderLeftList();
+    }
+
+    function renderLeftList() {
+      const area = document.getElementById("listArea");
+      area.innerHTML = "";
+
+      if (isSearching) {
+        const title = document.createElement("div");
+        title.className = "section-title";
+        title.textContent = "Search results";
+        area.appendChild(title);
+
+        if (!searchResults.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-box";
+          empty.textContent = "No users found";
+          area.appendChild(empty);
+          return;
+        }
+
+        searchResults.forEach(u => area.appendChild(buildUserRow(u, { mode: "search" })));
+        return;
+      }
+
+      if (activeTab === "chats") {
+        if (!chatsCache.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-box";
+          empty.textContent = "No chats yet. Search a user or open Contacts.";
+          area.appendChild(empty);
+          return;
+        }
+        chatsCache.forEach(c => {
+          area.appendChild(buildUserRow(c, {
+            mode: "chat",
+            subtitle: formatPreview(c.last_text, Number(c.last_sender_id) === Number(me?.id)),
+            time: formatTime(c.last_time)
+          }));
+        });
+        return;
+      }
+
+      if (activeTab === "contacts") {
+        if (!contactsCache.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-box";
+          empty.textContent = "Contacts list is empty. Use Search to add users.";
+          area.appendChild(empty);
+          return;
+        }
+        contactsCache.forEach(c => area.appendChild(buildUserRow(c, { mode: "contact" })));
+        return;
+      }
+
+      renderSettings(area);
+    }
+
+    function buildUserRow(user, opts = {}) {
+      const row = document.createElement("div");
+      row.className = "row-item";
+      if (selectedPeer && Number(selectedPeer.id) === Number(user.id)) {
+        row.classList.add("selected");
+      }
+
+      const av = document.createElement("div");
+      av.className = "avatar";
+      renderAvatarEl(av, user);
+
+      const meta = document.createElement("div");
+      meta.className = "row-meta";
+
+      const top = document.createElement("div");
+      top.className = "row-top";
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "row-name";
+      nameEl.textContent = user.display_name || user.username;
+      top.appendChild(nameEl);
+
+      if (opts.time) {
+        const tEl = document.createElement("div");
+        tEl.className = "row-time";
+        tEl.textContent = opts.time;
+        top.appendChild(tEl);
+      }
+
+      const subEl = document.createElement("div");
+      subEl.className = "row-sub";
+      subEl.textContent = opts.subtitle || `@${user.username}`;
+
+      meta.appendChild(top);
+      meta.appendChild(subEl);
+
+      row.appendChild(av);
+      row.appendChild(meta);
+
+      row.addEventListener("click", () => openChat(user));
+
+      if (opts.mode === "search") {
+        const already = isContact(user.id);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `row-action-btn ${already ? "remove" : "add"}`;
+        btn.textContent = already ? "Remove" : "Add";
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          if (already) await removeContact(user.id);
+          else await addContact(user.id);
+        });
+        row.appendChild(btn);
+      } else if (opts.mode === "contact") {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "row-action-btn remove";
+        btn.textContent = "Remove";
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await removeContact(user.id);
+        });
+        row.appendChild(btn);
+      }
+
+      return row;
+    }
+
+    function renderSettings(area) {
+      const box = document.createElement("div");
+      box.className = "settings-box";
+
+      const pCard = document.createElement("div");
+      pCard.className = "profile-card";
+
+      const av = document.createElement("div");
+      av.className = "avatar clickable";
+      av.title = "Change profile photo";
+      renderAvatarEl(av, me);
+      av.addEventListener("click", () => document.getElementById("hiddenAvatarPicker").click());
+
+      const info = document.createElement("div");
+      const dn = document.createElement("div");
+      dn.style.fontWeight = "700";
+      dn.style.fontSize = "16px";
+      dn.textContent = me?.display_name || "";
+
+      const un = document.createElement("div");
+      un.style.color = "var(--text-dim)";
+      un.style.fontSize = "13px";
+      un.style.marginTop = "2px";
+      un.textContent = `@${me?.username || ""}`;
+
+      const hint = document.createElement("div");
+      hint.style.color = "var(--red)";
+      hint.style.fontSize = "12px";
+      hint.style.marginTop = "4px";
+      hint.textContent = "Tap photo to upload";
+
+      info.appendChild(dn);
+      info.appendChild(un);
+      info.appendChild(hint);
+      pCard.appendChild(av);
+      pCard.appendChild(info);
+
+      // Stars Card
+      const starsCard = document.createElement("div");
+      starsCard.className = "settings-card";
+      starsCard.innerHTML = `
+        <h3>Stars</h3>
+        <div class="stars-balance-row">
+          <span>Balance</span>
+          <span class="stars-balance-amount" id="settingsStarsBalWrap">
+            <span id="settingsStarsValue">${Number(me?.stars || 0)}</span>
+          </span>
+        </div>
+        <div class="stars-subhint">+2 stars every minute while signed in. Send stars from any chat header.</div>
+      `;
+      starsCard.querySelector("#settingsStarsBalWrap").prepend(createStarBadge(false));
+
+      // Profile & Username Card
+      const profCard = document.createElement("div");
+      profCard.className = "settings-card";
+      profCard.innerHTML = `
+        <h3>Profile & Username</h3>
+        <label class="settings-label" for="inpNewDisplay">Display name</label>
+        <input id="inpNewDisplay" class="settings-input" type="text" placeholder="Display name" maxlength="50" />
+        <label class="settings-label" for="inpNewUsername">Username (@)</label>
+        <input id="inpNewUsername" class="settings-input" type="text" placeholder="username (a-z, 0-9, _)" maxlength="32" />
+        <button id="btnSaveProfile" class="btn-red" type="button">Save profile</button>
+        <div id="profileNote" class="status-note"></div>
+      `;
+
+      // Sign out
+      const outCard = document.createElement("div");
+      outCard.className = "settings-card";
+      outCard.innerHTML = `<button id="btnLogout" class="btn-outline-red" type="button">Sign out</button>`;
+
+      box.appendChild(pCard);
+      box.appendChild(starsCard);
+      box.appendChild(profCard);
+      box.appendChild(outCard);
+      area.appendChild(box);
+
+      const inpDisp = profCard.querySelector("#inpNewDisplay");
+      const inpUser = profCard.querySelector("#inpNewUsername");
+      inpDisp.value = me?.display_name || "";
+      inpUser.value = me?.username || "";
+
+      profCard.querySelector("#btnSaveProfile").addEventListener("click", async () => {
+        const note = profCard.querySelector("#profileNote");
+        const nextName = inpDisp.value.trim();
+        const nextUser = inpUser.value.trim().toLowerCase().replace(/^@/, "");
+        if (!nextName) {
+          note.textContent = "Display name cannot be empty";
+          return;
+        }
+        if (!/^[a-z0-9_]{3,32}$/.test(nextUser)) {
+          note.textContent = "Username: 3-32 chars (a-z, 0-9, _)";
+          return;
+        }
+        note.textContent = "Saving...";
+        try {
+          const oldUser = me.username;
+          const res = await api("/api/profile", {
+            method: "POST",
+            body: JSON.stringify({ display_name: nextName, username: nextUser })
+          });
+          me = { ...me, ...res.user };
+          moveLocalAvatarKey(oldUser, me.username);
+          note.textContent = "Saved";
+          showToast("Profile updated");
+          renderLeftList();
+        } catch (err) {
+          note.textContent = err.message;
+        }
+      });
+
+      outCard.querySelector("#btnLogout").addEventListener("click", async () => {
+        try { await api("/api/logout", { method: "POST" }); } catch (_) {}
+        setToken("");
+        me = null;
+        showAuthScreen();
+      });
+    }
+
+    async function addContact(contactId) {
+      try {
+        await api("/api/contacts", {
+          method: "POST",
+          body: JSON.stringify({ contact_id: contactId })
+        });
+        showToast("Added to contacts");
+        await loadContacts();
+        if (isSearching) renderLeftList();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function removeContact(contactId) {
+      try {
+        await api("/api/contacts/remove", {
+          method: "POST",
+          body: JSON.stringify({ contact_id: contactId })
+        });
+        showToast("Removed from contacts");
+        await loadContacts();
+        if (isSearching) renderLeftList();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    function updateTopContactButton() {
+      const btn = document.getElementById("btnTopContactToggle");
+      if (!selectedPeer) return;
+      const exists = isContact(selectedPeer.id);
+      btn.textContent = exists ? "Remove contact" : "Add contact";
+      btn.className = `row-action-btn ${exists ? "remove" : "add"}`;
+    }
+
+    async function openChat(user) {
+      selectedPeer = user;
+      document.getElementById("noChatState").style.display = "none";
+      document.getElementById("activeChatBox").classList.add("visible");
+      document.getElementById("mainApp").classList.add("chat-open");
+
+      document.getElementById("peerName").textContent = user.display_name || user.username;
+      document.getElementById("peerUser").textContent = `@${user.username}`;
+      renderAvatarEl(document.getElementById("peerAvatar"), user);
+      updateTopContactButton();
+
+      renderLeftList();
+      await loadMessages(user.id, true);
+    }
+
+    async function loadMessages(peerId, scrollToBottom = false) {
+      try {
+        const res = await api(`/api/messages?peer_id=${encodeURIComponent(peerId)}`);
+        if (!selectedPeer || Number(selectedPeer.id) !== Number(peerId)) return;
+        renderMessages(res.messages || [], scrollToBottom);
+      } catch (_) {}
+    }
+
+    function renderMessages(messages, scrollToBottom = false) {
+      const stream = document.getElementById("messagesStream");
+      const nearBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 120;
+      stream.innerHTML = "";
+
+      messages.forEach(m => {
+        const isOut = Number(m.sender_id) === Number(me.id);
+        const raw = m.text || "";
+
+        if (raw.startsWith(STAR_MSG_PREFIX)) {
+          const amount = Number(raw.slice(STAR_MSG_PREFIX.length) || 0);
+          const b = document.createElement("div");
+          b.className = `bubble ${isOut ? "out" : "in"} star-gift`;
+          b.appendChild(createStarBadge(true));
+          const label = document.createElement("span");
+          label.textContent = isOut ? `Sent ${amount} stars` : `Received ${amount} stars`;
+          b.appendChild(label);
+          const t = document.createElement("span");
+          t.className = "bubble-time";
+          t.textContent = formatTime(m.created_at);
+          b.appendChild(t);
+          stream.appendChild(b);
+          return;
+        }
+
+        const b = document.createElement("div");
+        b.className = `bubble ${isOut ? "out" : "in"}`;
+
+        if (raw.startsWith(IMG_PREFIX)) {
+          const dataUrl = raw.slice(IMG_PREFIX.length);
+          const img = document.createElement("img");
+          img.className = "bubble-img";
+          img.src = dataUrl;
+          img.alt = "Photo";
+          img.addEventListener("click", () => window.open(dataUrl, "_blank"));
+          b.appendChild(img);
+        } else {
+          b.appendChild(document.createTextNode(raw));
+        }
+
+        const t = document.createElement("span");
+        t.className = "bubble-time";
+        t.textContent = formatTime(m.created_at);
+        b.appendChild(t);
+        stream.appendChild(b);
+      });
+
+      if (scrollToBottom || nearBottom) {
+        stream.scrollTop = stream.scrollHeight;
+      }
+    }
+
+    async function sendChatPayload(payloadText) {
+      if (!selectedPeer || !payloadText) return;
+      await api("/api/messages", {
+        method: "POST",
+        body: JSON.stringify({ peer_id: selectedPeer.id, text: payloadText })
+      });
+      await loadMessages(selectedPeer.id, true);
+      await loadChats();
+    }
+
+    async function handleSendStarsPrompt() {
+      if (!selectedPeer) return;
+      const input = prompt(`Send stars to @${selectedPeer.username} (Balance: ${Number(me?.stars || 0)}):`, "5");
+      if (input === null) return;
+      const amount = Math.floor(Number(input));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showToast("Enter a valid star amount");
+        return;
+      }
+      if (amount > Number(me?.stars || 0)) {
+        showToast("Not enough stars");
+        return;
+      }
+      try {
+        const res = await api("/api/stars/send", {
+          method: "POST",
+          body: JSON.stringify({ peer_id: selectedPeer.id, amount })
+        });
+        me.stars = Number(res.stars ?? (me.stars - amount));
+        syncStarsUI();
+        showToast(`Sent ${amount} stars to @${selectedPeer.username}`);
+        await loadMessages(selectedPeer.id, true);
+        await loadChats();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
     async function compressAvatarFile(file) {
       return new Promise((resolve, reject) => {
         const img = new Image();
@@ -1075,6 +1649,198 @@
         img.src = url;
       });
     }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function initEmojiPicker() {
+      const grid = document.getElementById("emojiGrid");
+      const popover = document.getElementById("emojiPopover");
+      const input = document.getElementById("msgInput");
+
+      grid.innerHTML = "";
+      EMOJIS.forEach(em => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "emoji-btn";
+        btn.textContent = em;
+        btn.addEventListener("click", () => {
+          input.value += em;
+          input.focus();
+        });
+        grid.appendChild(btn);
+      });
+
+      document.getElementById("btnEmojiToggle").addEventListener("click", (e) => {
+        e.stopPropagation();
+        popover.classList.toggle("open");
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!popover.contains(e.target) && e.target.id !== "btnEmojiToggle") {
+          popover.classList.remove("open");
+        }
+      });
+    }
+
+    // Events
+    document.getElementById("btnModeLogin").addEventListener("click", () => setAuthMode("login"));
+    document.getElementById("btnModeRegister").addEventListener("click", () => setAuthMode("register"));
+
+    document.getElementById("authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("authErr");
+      const btn = document.getElementById("btnAuthSubmit");
+      errEl.textContent = "";
+
+      const display_name = document.getElementById("inpDisplay").value.trim();
+      const username = document.getElementById("inpUsername").value.trim().toLowerCase().replace(/^@/, "");
+      const password = document.getElementById("inpPassword").value;
+
+      btn.disabled = true;
+      try {
+        const endpoint = authMode === "register" ? "/api/register" : "/api/login";
+        const payload = authMode === "register"
+          ? { display_name, username, password }
+          : { username, password };
+        const data = await api(endpoint, { method: "POST", body: JSON.stringify(payload) });
+        setToken(data.token);
+        me = data.user;
+        showMainApp();
+      } catch (err) {
+        errEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("btnHeaderStars").addEventListener("click", () => {
+      switchTab("settings");
+      showToast(`Balance: ${Number(me?.stars || 0)} stars (+2/min)`);
+    });
+
+    document.getElementById("btnSendStars").addEventListener("click", handleSendStarsPrompt);
+
+    document.getElementById("tabChats").addEventListener("click", () => switchTab("chats"));
+    document.getElementById("tabContacts").addEventListener("click", () => switchTab("contacts"));
+    document.getElementById("tabSettings").addEventListener("click", () => switchTab("settings"));
+
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      const q = e.target.value.trim();
+      clearTimeout(searchDebounce);
+      if (!q) {
+        isSearching = false;
+        searchResults = [];
+        renderLeftList();
+        return;
+      }
+      isSearching = true;
+      searchDebounce = setTimeout(async () => {
+        try {
+          const res = await api(`/api/users/search?q=${encodeURIComponent(q)}`);
+          searchResults = res.users || [];
+          renderLeftList();
+        } catch (_) {}
+      }, 220);
+    });
+
+    document.getElementById("btnBack").addEventListener("click", () => {
+      document.getElementById("mainApp").classList.remove("chat-open");
+    });
+
+    document.getElementById("btnTopContactToggle").addEventListener("click", async () => {
+      if (!selectedPeer) return;
+      if (isContact(selectedPeer.id)) await removeContact(selectedPeer.id);
+      else await addContact(selectedPeer.id);
+      updateTopContactButton();
+    });
+
+    document.getElementById("composerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("msgInput");
+      const text = inp.value.trim();
+      if (!text || !selectedPeer) return;
+      inp.value = "";
+      document.getElementById("emojiPopover").classList.remove("open");
+      try {
+        await sendChatPayload(text);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    document.getElementById("btnImagePick").addEventListener("click", () => {
+      if (!selectedPeer) return;
+      document.getElementById("hiddenChatImagePicker").click();
+    });
+
+    document.getElementById("hiddenChatImagePicker").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file || !selectedPeer) return;
+      if (file.size > MAX_IMAGE_BYTES) {
+        showToast("Image must be 10 MB or smaller");
+        return;
+      }
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        await sendChatPayload(`${IMG_PREFIX}${dataUrl}`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    document.getElementById("hiddenAvatarPicker").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file || !me) return;
+      if (file.size > MAX_IMAGE_BYTES) {
+        showToast("Avatar must be 10 MB or smaller");
+        return;
+      }
+      try {
+        const dataUrl = await compressAvatarFile(file);
+        saveLocalAvatar(me.username, dataUrl);
+        const res = await api("/api/profile", {
+          method: "POST",
+          body: JSON.stringify({ display_name: me.display_name, username: me.username, avatar_url: dataUrl })
+        });
+        me = { ...me, ...res.user, avatar_url: res.user?.avatar_url || dataUrl };
+        showToast("Avatar updated");
+        renderLeftList();
+        if (selectedPeer && Number(selectedPeer.id) === Number(me.id)) {
+          renderAvatarEl(document.getElementById("peerAvatar"), me);
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    initEmojiPicker();
+
+    (async function boot() {
+      const savedToken = getToken();
+      if (!savedToken) {
+        showAuthScreen();
+        return;
+      }
+      try {
+        const res = await api("/api/session");
+        if (res.user) {
+          me = res.user;
+          showMainApp();
+          return;
+        }
+      } catch (_) {}
+      setToken("");
+      showAuthScreen();
+    })();
   </script>
 </body>
 </html>
