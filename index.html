@@ -511,13 +511,6 @@
       min-width: 0;
     }
 
-    .chat-topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
     .back-btn {
       display: none;
       background: none;
@@ -537,31 +530,6 @@
 
     .peer-title { font-size: 15px; font-weight: 600; }
     .peer-sub { font-size: 13px; color: var(--text-dim); }
-
-    /* Beta Call Banner */
-    .call-bar {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 18px;
-      background: rgba(220, 38, 38, 0.14);
-      border-bottom: 1px solid rgba(239, 68, 68, 0.45);
-      flex-shrink: 0;
-    }
-
-    .call-bar.active { display: flex; }
-
-    .call-info {
-      font-size: 13px;
-      font-weight: 600;
-      color: #fff;
-    }
-
-    .call-actions {
-      display: flex;
-      gap: 8px;
-    }
 
     .messages-stream {
       flex: 1;
@@ -809,20 +777,8 @@
               <div id="peerUser" class="peer-sub">@username</div>
             </div>
           </div>
-          <div class="chat-topbar-actions">
-            <button id="btnBetaCall" class="row-action-btn add" type="button">Beta Call</button>
-            <button id="btnTopContactToggle" class="row-action-btn" type="button">Add contact</button>
-          </div>
+          <button id="btnTopContactToggle" class="row-action-btn" type="button">Add contact</button>
         </header>
-
-        <div id="callBar" class="call-bar">
-          <div id="callStatusText" class="call-info">Beta call</div>
-          <div id="callActions" class="call-actions">
-            <button id="btnAcceptCall" class="row-action-btn add" type="button" style="display:none;">Accept</button>
-            <button id="btnMuteCall" class="row-action-btn" type="button">Mute</button>
-            <button id="btnHangupCall" class="row-action-btn remove" type="button">Hang up</button>
-          </div>
-        </div>
 
         <div id="messagesStream" class="messages-stream"></div>
 
@@ -844,7 +800,6 @@
     </main>
   </section>
 
-  <audio id="remoteAudio" autoplay playsinline></audio>
   <div id="toastBar" class="toast-bar"></div>
   <input id="hiddenAvatarPicker" type="file" accept="image/*" style="display:none;" />
   <input id="hiddenChatImagePicker" type="file" accept="image/*" style="display:none;" />
@@ -852,9 +807,9 @@
   <script>
     const API_BASE = "https://messenger-servers.rold-corporation.workers.dev";
     const TOKEN_KEY = "rold_session_token";
+    const COOKIE_TOKEN_NAME = "rold_session_token";
     const AVATAR_MAP_KEY = "rold_custom_avatars";
     const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-    const SIGNAL_PREFIX = "__ROLD_SIGNAL__:";
     const IMG_PREFIX = "__ROLD_IMG__:";
 
     const EMOJIS = [
@@ -875,14 +830,6 @@
     let syncTimer = null;
     let searchDebounce = null;
     let toastTimer = null;
-    let seenSignalIds = new Set();
-
-    // WebRTC beta call state
-    let pc = null;
-    let localStream = null;
-    let pendingIncomingOffer = null;
-    let callPeerId = null;
-    let callMuted = false;
 
     const RED_GRADIENTS = [
       "linear-gradient(135deg, #ef4444, #991b1b)",
@@ -899,16 +846,51 @@
       toastTimer = setTimeout(() => { bar.style.display = "none"; }, 2800);
     }
 
+    function readCookieToken() {
+      const match = document.cookie.match(new RegExp("(?:^|; )" + COOKIE_TOKEN_NAME + "=([^;]*)"));
+      return match ? decodeURIComponent(match[1]) : "";
+    }
+
+    function writeCookieToken(t) {
+      if (t) {
+        document.cookie = `${COOKIE_TOKEN_NAME}=${encodeURIComponent(t)}; Max-Age=${60 * 60 * 24 * 90}; Path=/; SameSite=Lax`;
+      } else {
+        document.cookie = `${COOKIE_TOKEN_NAME}=; Max-Age=0; Path=/; SameSite=Lax`;
+      }
+    }
+
+    function getToken() {
+      return localStorage.getItem(TOKEN_KEY) || readCookieToken() || "";
+    }
+
+    function setToken(t) {
+      if (t) {
+        localStorage.setItem(TOKEN_KEY, t);
+        writeCookieToken(t);
+      } else {
+        localStorage.removeItem(TOKEN_KEY);
+        writeCookieToken("");
+      }
+    }
+
     function getAvatarsMap() {
       try { return JSON.parse(localStorage.getItem(AVATAR_MAP_KEY) || "{}"); }
       catch (_) { return {}; }
     }
 
-    function saveUserAvatar(username, dataUrl) {
+    function saveLocalAvatar(username, dataUrl) {
+      if (!username) return;
       const map = getAvatarsMap();
       if (dataUrl) map[username] = dataUrl;
       else delete map[username];
       localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
+    }
+
+    function resolveAvatarSrc(user) {
+      if (!user) return "";
+      if (user.avatar_url) return user.avatar_url;
+      const map = getAvatarsMap();
+      return (user.username && map[user.username]) || "";
     }
 
     function initials(name) {
@@ -919,31 +901,61 @@
     }
 
     function renderAvatarEl(container, user) {
-      const map = getAvatarsMap();
-      const customSrc = map[user.username];
+      const src = resolveAvatarSrc(user);
       container.innerHTML = "";
-      if (customSrc) {
+      if (src) {
         const img = document.createElement("img");
-        img.src = customSrc;
-        img.alt = user.display_name || user.username;
+        img.src = src;
+        img.alt = user.display_name || user.username || "Avatar";
         container.appendChild(img);
       } else {
         let h = 0;
-        for (let i = 0; i < (user.username || "").length; i++) {
-          h = user.username.charCodeAt(i) + ((h << 5) - h);
+        const seed = user?.username || String(user?.id || "");
+        for (let i = 0; i < seed.length; i++) {
+          h = seed.charCodeAt(i) + ((h << 5) - h);
         }
         container.style.background = RED_GRADIENTS[Math.abs(h) % RED_GRADIENTS.length];
-        container.textContent = initials(user.display_name || user.username);
+        container.textContent = initials(user?.display_name || user?.username);
       }
     }
 
-    function getToken() { return localStorage.getItem(TOKEN_KEY) || ""; }
-    function setToken(t) { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); }
+    async function compressAvatarFile(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const maxSide = 256;
+          let { width, height } = img;
+          if (width > height && width > maxSide) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else if (height > maxSide) {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width || 256;
+          canvas.height = height || 256;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("Invalid image"));
+        };
+        img.src = url;
+      });
+    }
 
     async function api(path, options = {}) {
       const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
       const token = getToken();
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+        headers["X-Session-Token"] = token;
+      }
 
       const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
       const data = await res.json().catch(() => ({}));
@@ -1016,6 +1028,7 @@
         const data = await api(endpoint, { method: "POST", body: JSON.stringify(body) });
         setToken(data.token);
         me = data.user;
+        if (me?.avatar_url) saveLocalAvatar(me.username, me.avatar_url);
         await bootMessenger();
       } catch (err) {
         authErr.textContent = err.message || "Authentication failed";
@@ -1024,25 +1037,38 @@
       }
     });
 
-    // Avatar file picker
+    // Avatar file picker (shared via server)
     const hiddenAvatarPicker = document.getElementById("hiddenAvatarPicker");
-    hiddenAvatarPicker.addEventListener("change", (e) => {
+    hiddenAvatarPicker.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
+      e.target.value = "";
       if (!file || !me) return;
+      if (!file.type.startsWith("image/")) {
+        const st = document.getElementById("avStatus");
+        if (st) st.textContent = "Only image files are allowed";
+        return;
+      }
       if (file.size > MAX_IMAGE_BYTES) {
         const st = document.getElementById("avStatus");
         if (st) st.textContent = "Max image size is 10 MB";
         return;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        saveUserAvatar(me.username, reader.result);
+      try {
+        const avatarDataUrl = await compressAvatarFile(file);
+        saveLocalAvatar(me.username, avatarDataUrl);
+        const data = await api("/api/profile", {
+          method: "POST",
+          body: JSON.stringify({ display_name: me.display_name, avatar_url: avatarDataUrl })
+        });
+        me = { ...me, ...(data.user || {}), avatar_url: data.user?.avatar_url || avatarDataUrl };
         const st = document.getElementById("avStatus");
-        if (st) st.textContent = "Avatar updated";
+        if (st) st.textContent = "Avatar saved for everyone";
         renderLeftList();
-      };
-      reader.readAsDataURL(file);
-      e.target.value = "";
+        if (selectedPeer && selectedPeer.id === me.id) renderAvatarEl(peerAvatar, me);
+      } catch (err) {
+        const st = document.getElementById("avStatus");
+        if (st) st.textContent = err.message || "Failed to update avatar";
+      }
     });
 
     // Tabs & Search
@@ -1097,13 +1123,13 @@
       return rawText;
     }
 
-    function makeUserRow({ id, display_name, username, sub, time, actionType }) {
+    function makeUserRow({ id, display_name, username, avatar_url, sub, time, actionType }) {
       const row = document.createElement("div");
       row.className = "row-item" + (selectedPeer && selectedPeer.id === id ? " selected" : "");
 
       const av = document.createElement("div");
       av.className = "avatar";
-      renderAvatarEl(av, { display_name, username });
+      renderAvatarEl(av, { id, display_name, username, avatar_url });
 
       const meta = document.createElement("div");
       meta.className = "row-meta";
@@ -1166,7 +1192,7 @@
         row.appendChild(btn);
       }
 
-      row.onclick = () => openDirectChat({ id, display_name, username });
+      row.onclick = () => openDirectChat({ id, display_name, username, avatar_url });
       return row;
     }
 
@@ -1188,6 +1214,7 @@
             id: u.id,
             display_name: u.display_name,
             username: u.username,
+            avatar_url: u.avatar_url,
             sub: `@${u.username}`,
             actionType: "toggle-contact"
           }));
@@ -1206,6 +1233,7 @@
             id: c.id,
             display_name: c.display_name,
             username: c.username,
+            avatar_url: c.avatar_url,
             sub: `${prefix}${formatPreviewText(c.last_text)}`,
             time: formatShortTime(c.last_time)
           }));
@@ -1228,6 +1256,7 @@
             id: u.id,
             display_name: u.display_name,
             username: u.username,
+            avatar_url: u.avatar_url,
             sub: `@${u.username}`,
             actionType: "remove-contact"
           }));
@@ -1270,22 +1299,11 @@
       `;
       box.appendChild(nickCard);
 
-      const userCard = document.createElement("div");
-      userCard.className = "settings-card";
-      userCard.innerHTML = `
-        <h3>Username</h3>
-        <input id="setUserInput" class="settings-input" type="text" maxlength="32" value="${escapeAttr(me.username)}" placeholder="username" />
-        <button id="btnSaveUser" class="btn-red" type="button">Update username</button>
-        <div id="userStatus" class="status-note"></div>
-      `;
-      box.appendChild(userCard);
-
       const outBtn = document.createElement("button");
       outBtn.className = "btn-outline-red";
       outBtn.type = "button";
       outBtn.textContent = "Log out";
       outBtn.onclick = async () => {
-        hangupCall(false);
         try { await api("/api/logout", { method: "POST" }); } catch (_) {}
         setToken("");
         me = null;
@@ -1305,46 +1323,13 @@
         try {
           const data = await api("/api/profile", {
             method: "POST",
-            body: JSON.stringify({ display_name: nextNick })
+            body: JSON.stringify({ display_name: nextNick, avatar_url: me.avatar_url || null })
           });
-          me = data.user;
+          me = { ...me, ...(data.user || {}) };
           st.textContent = "Saved";
           renderLeftList();
         } catch (err) {
           st.textContent = err.message || "Update failed";
-        }
-      };
-
-      document.getElementById("btnSaveUser").onclick = async () => {
-        const raw = document.getElementById("setUserInput").value.trim().toLowerCase().replace(/^@/, "");
-        const st = document.getElementById("userStatus");
-        if (!/^[a-z0-9_]{3,32}$/.test(raw)) {
-          st.textContent = "Username must be 3-32 characters (a-z, 0-9, _)";
-          return;
-        }
-        try {
-          let data;
-          try {
-            data = await api("/api/profile/username", {
-              method: "POST",
-              body: JSON.stringify({ username: raw })
-            });
-          } catch (_) {
-            data = await api("/api/profile", {
-              method: "POST",
-              body: JSON.stringify({ username: raw })
-            });
-          }
-          const map = getAvatarsMap();
-          if (map[me.username] && !map[raw]) {
-            map[raw] = map[me.username];
-            localStorage.setItem(AVATAR_MAP_KEY, JSON.stringify(map));
-          }
-          me = { ...me, ...(data.user || {}), username: data.user?.username || raw };
-          st.textContent = "Username updated";
-          renderLeftList();
-        } catch (err) {
-          st.textContent = err.message || "Failed to update username";
         }
       };
     }
@@ -1398,15 +1383,14 @@
 
     hiddenChatImagePicker.addEventListener("change", (e) => {
       const file = e.target.files?.[0];
+      e.target.value = "";
       if (!file || !selectedPeer) return;
       if (!file.type.startsWith("image/")) {
         showToast("Only image files are supported");
-        e.target.value = "";
         return;
       }
       if (file.size > MAX_IMAGE_BYTES) {
         showToast("Image size exceeds 10 MB limit");
-        e.target.value = "";
         return;
       }
       const reader = new FileReader();
@@ -1419,159 +1403,7 @@
         }
       };
       reader.readAsDataURL(file);
-      e.target.value = "";
     });
-
-    // Beta WebRTC Calls via signaling messages
-    const callBar = document.getElementById("callBar");
-    const callStatusText = document.getElementById("callStatusText");
-    const btnAcceptCall = document.getElementById("btnAcceptCall");
-    const btnMuteCall = document.getElementById("btnMuteCall");
-    const btnHangupCall = document.getElementById("btnHangupCall");
-    const remoteAudio = document.getElementById("remoteAudio");
-
-    function showCallBar(text, showAccept = false) {
-      callStatusText.textContent = text;
-      btnAcceptCall.style.display = showAccept ? "inline-block" : "none";
-      callBar.classList.add("active");
-    }
-
-    function hideCallBar() {
-      callBar.classList.remove("active");
-      btnAcceptCall.style.display = "none";
-      callMuted = false;
-      btnMuteCall.textContent = "Mute";
-    }
-
-    async function sendSignal(peerId, payload) {
-      await api("/api/messages", {
-        method: "POST",
-        body: JSON.stringify({
-          peer_id: peerId,
-          text: `${SIGNAL_PREFIX}${JSON.stringify(payload)}`
-        })
-      });
-    }
-
-    function createPeerConnection(peerId) {
-      const conn = new RTCPeerConnection({
-        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
-      });
-      conn.onicecandidate = (ev) => {
-        if (ev.candidate) {
-          sendSignal(peerId, { type: "ice", candidate: ev.candidate }).catch(() => {});
-        }
-      };
-      conn.ontrack = (ev) => {
-        remoteAudio.srcObject = ev.streams[0];
-        showCallBar(`Beta call connected (${selectedPeer?.display_name || "Peer"})`, false);
-      };
-      return conn;
-    }
-
-    async function ensureLocalAudio() {
-      if (!localStream) {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      }
-      return localStream;
-    }
-
-    document.getElementById("btnBetaCall").onclick = async () => {
-      if (!selectedPeer) return;
-      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
-        showToast("Beta calls are not supported in this browser");
-        return;
-      }
-      try {
-        hangupCall(false);
-        callPeerId = selectedPeer.id;
-        const stream = await ensureLocalAudio();
-        pc = createPeerConnection(selectedPeer.id);
-        stream.getTracks().forEach(track => pc.addTrack(track, stream));
-
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        await sendSignal(selectedPeer.id, { type: "offer", sdp: offer });
-        showCallBar(`Calling ${selectedPeer.display_name} (Beta)...`, false);
-      } catch (err) {
-        showToast(err.message || "Microphone permission denied");
-        hangupCall(false);
-      }
-    };
-
-    btnAcceptCall.onclick = async () => {
-      if (!pendingIncomingOffer) return;
-      const { fromId, sdp } = pendingIncomingOffer;
-      pendingIncomingOffer = null;
-      try {
-        callPeerId = fromId;
-        const stream = await ensureLocalAudio();
-        pc = createPeerConnection(fromId);
-        stream.getTracks().forEach(track => pc.addTrack(track, stream));
-
-        await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        await sendSignal(fromId, { type: "answer", sdp: answer });
-        showCallBar("Beta call active...", false);
-      } catch (err) {
-        showToast(err.message || "Failed to accept beta call");
-        hangupCall(false);
-      }
-    };
-
-    btnMuteCall.onclick = () => {
-      if (!localStream) return;
-      callMuted = !callMuted;
-      localStream.getAudioTracks().forEach(t => { t.enabled = !callMuted; });
-      btnMuteCall.textContent = callMuted ? "Unmute" : "Mute";
-    };
-
-    function hangupCall(notifyPeer = true) {
-      if (notifyPeer && callPeerId) {
-        sendSignal(callPeerId, { type: "hangup" }).catch(() => {});
-      }
-      if (pc) {
-        pc.close();
-        pc = null;
-      }
-      if (localStream) {
-        localStream.getTracks().forEach(t => t.stop());
-        localStream = null;
-      }
-      remoteAudio.srcObject = null;
-      pendingIncomingOffer = null;
-      callPeerId = null;
-      hideCallBar();
-    }
-
-    btnHangupCall.onclick = () => hangupCall(true);
-
-    async function handleSignalMessage(m) {
-      if (m.sender_id === me.id) return;
-      if (seenSignalIds.has(m.id)) return;
-      seenSignalIds.add(m.id);
-
-      let sig;
-      try {
-        sig = JSON.parse(m.text.slice(SIGNAL_PREFIX.length));
-      } catch (_) {
-        return;
-      }
-
-      if (sig.type === "offer") {
-        pendingIncomingOffer = { fromId: m.sender_id, sdp: sig.sdp };
-        showCallBar(`Incoming beta call from user #${m.sender_id}`, true);
-      } else if (sig.type === "answer" && pc) {
-        await pc.setRemoteDescription(new RTCSessionDescription(sig.sdp)).catch(() => {});
-        showCallBar("Beta call active...", false);
-      } else if (sig.type === "ice" && pc && sig.candidate) {
-        await pc.addIceCandidate(new RTCIceCandidate(sig.candidate)).catch(() => {});
-      } else if (sig.type === "hangup") {
-        hangupCall(false);
-        showToast("Beta call ended");
-      }
-    }
 
     // Chat
     const noChatState = document.getElementById("noChatState");
@@ -1631,6 +1463,15 @@
     async function fetchChats() {
       const data = await api("/api/chats");
       chatsCache = data.chats || [];
+      if (selectedPeer) {
+        const freshPeer = chatsCache.find(c => c.id === selectedPeer.id);
+        if (freshPeer) {
+          selectedPeer = { ...selectedPeer, ...freshPeer };
+          renderAvatarEl(peerAvatar, selectedPeer);
+          peerName.textContent = selectedPeer.display_name;
+          peerUser.textContent = `@${selectedPeer.username}`;
+        }
+      }
       if (!isSearching && activeTab === "chats") renderLeftList();
     }
 
@@ -1645,19 +1486,10 @@
       if (!selectedPeer) return;
       const wasAtBottom = messagesStream.scrollHeight - messagesStream.scrollTop - messagesStream.clientHeight < 60;
       const data = await api(`/api/messages?peer_id=${selectedPeer.id}`);
-      const rawList = data.messages || [];
-      const visibleList = [];
-
-      for (const m of rawList) {
-        if (typeof m.text === "string" && m.text.startsWith(SIGNAL_PREFIX)) {
-          await handleSignalMessage(m);
-        } else {
-          visibleList.push(m);
-        }
-      }
+      const list = data.messages || [];
 
       messagesStream.innerHTML = "";
-      for (const m of visibleList) {
+      for (const m of list) {
         const isMine = m.sender_id === me.id;
         const b = document.createElement("div");
         b.className = `bubble ${isMine ? "out" : "in"}`;
@@ -1726,16 +1558,27 @@
     }
 
     (async function initSession() {
-      if (!getToken()) return;
+      const savedToken = getToken();
+      if (!savedToken) return;
       try {
-        const data = await api("/api/session");
-        if (data?.user) {
+        const res = await fetch(`${API_BASE}/api/session`, {
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${savedToken}`,
+            "X-Session-Token": savedToken
+          }
+        });
+        if (res.status === 401 || res.status === 403) {
+          setToken("");
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.user) {
           me = data.user;
+          if (me?.avatar_url) saveLocalAvatar(me.username, me.avatar_url);
           await bootMessenger();
         }
-      } catch (_) {
-        setToken("");
-      }
+      } catch (_) {}
     })();
   </script>
 </body>
