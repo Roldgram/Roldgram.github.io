@@ -67,15 +67,15 @@
       line-height: 1;
     }
 
-    /* Verified Admin Badge */
+    /* Dark-Red Verified Admin Badge with White Text */
     .verified-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       padding: 2px 7px;
       border-radius: 6px;
-      background: var(--red-dark);
-      border: 1px solid var(--red);
+      background: var(--red-deep);
+      border: 1px solid #991b1b;
       color: #ffffff;
       font-size: 10px;
       font-weight: 700;
@@ -403,8 +403,9 @@
     }
 
     .row-item.selected .verified-badge {
-      background: #000000;
-      border-color: rgba(255, 255, 255, 0.5);
+      background: var(--red-darker);
+      border-color: rgba(255, 255, 255, 0.45);
+      color: #ffffff;
     }
 
     .row-sub {
@@ -1014,7 +1015,7 @@
     }
 
     function isVerifiedAdmin(user) {
-      return cleanNick(user?.username) === ADMIN_USERNAME;
+      return Boolean(user?.is_verified) || cleanNick(user?.username) === ADMIN_USERNAME;
     }
 
     function createVerifiedBadge() {
