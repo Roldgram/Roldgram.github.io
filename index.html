@@ -100,6 +100,16 @@
       text-overflow: ellipsis;
     }
 
+    .online-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
     /* Auth Screen */
     .auth-screen {
       height: 100vh;
@@ -339,6 +349,11 @@
     .row-item:hover { background: var(--bg-hover); }
     .row-item.selected { background: var(--red-dark); }
 
+    .avatar-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+
     .avatar {
       width: 46px;
       height: 46px;
@@ -353,6 +368,19 @@
       overflow: hidden;
       text-transform: uppercase;
       background: var(--red-dark);
+    }
+
+    .avatar-wrap .online-dot {
+      position: absolute;
+      right: 1px;
+      bottom: 1px;
+      width: 11px;
+      height: 11px;
+      border: 2px solid var(--bg-panel);
+    }
+
+    .row-item.selected .avatar-wrap .online-dot {
+      border-color: var(--red-dark);
     }
 
     .avatar.clickable {
@@ -658,7 +686,22 @@
     }
 
     .peer-title { font-size: 15px; font-weight: 600; }
-    .peer-sub { font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+    .peer-sub {
+      font-size: 12.5px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 360px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .peer-sub.is-online {
+      color: #f87171;
+      font-weight: 600;
+    }
 
     .messages-stream {
       flex: 1;
@@ -858,7 +901,7 @@
       .main-app.chat-open .left-col { display: none; }
       .main-app:not(.chat-open) .right-col { display: none; }
       .back-btn { display: inline-block; }
-      .peer-sub { max-width: 170px; }
+      .peer-sub { max-width: 190px; }
     }
   </style>
 </head>
@@ -976,6 +1019,7 @@
     const COOKIE_TOKEN_NAME = "rold_session_token";
     const AVATAR_MAP_KEY = "rold_custom_avatars";
     const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    const ONLINE_WINDOW_MS = 45 * 1000;
     const IMG_PREFIX = "__ROLD_IMG__:";
     const STAR_MSG_PREFIX = "__ROLD_STARS__:";
 
@@ -1016,6 +1060,54 @@
 
     function isVerifiedAdmin(user) {
       return Boolean(user?.is_verified) || cleanNick(user?.username) === ADMIN_USERNAME;
+    }
+
+    function isUserOnline(user) {
+      if (!user) return false;
+      if (typeof user.is_online === "boolean") return user.is_online;
+      if (!user.last_seen_at) return false;
+      const ts = new Date(user.last_seen_at).getTime();
+      if (Number.isNaN(ts)) return false;
+      return Date.now() - ts <= ONLINE_WINDOW_MS;
+    }
+
+    function formatLastSeenAt(user) {
+      if (isUserOnline(user)) return "online";
+      if (!user?.last_seen_at) return "last seen at unknown";
+      const d = new Date(user.last_seen_at);
+      if (Number.isNaN(d.getTime())) return "last seen at unknown";
+
+      const now = new Date();
+      const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const sameDay =
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate();
+
+      if (sameDay) {
+        return `last seen at ${timeStr}`;
+      }
+      const dateStr = d.toLocaleDateString([], { month: "short", day: "numeric" });
+      return `last seen at ${dateStr}, ${timeStr}`;
+    }
+
+    function renderPeerPresence(user) {
+      const subEl = document.getElementById("peerUser");
+      if (!subEl || !user) return;
+      const handle = userHandleText(user);
+      const statusText = formatLastSeenAt(user);
+      const online = isUserOnline(user);
+
+      subEl.classList.toggle("is-online", online);
+      subEl.innerHTML = "";
+      if (online) {
+        const dot = document.createElement("span");
+        dot.className = "online-dot";
+        subEl.appendChild(dot);
+      }
+      const txt = document.createElement("span");
+      txt.textContent = `${handle} · ${statusText}`;
+      subEl.appendChild(txt);
     }
 
     function createVerifiedBadge() {
@@ -1156,7 +1248,7 @@
         : parts[0].slice(0, 2).toUpperCase();
     }
 
-    function renderAvatarEl(container, user) {
+    function renderAvatarEl(container, user, withOnlineDot = false) {
       const src = resolveAvatarSrc(user);
       container.innerHTML = "";
       if (src) {
@@ -1172,6 +1264,15 @@
         }
         container.style.background = RED_GRADIENTS[Math.abs(h) % RED_GRADIENTS.length];
         container.textContent = initials(user?.display_name || user?.username);
+      }
+      if (withOnlineDot && isUserOnline(user) && container.parentElement) {
+        const existing = container.parentElement.querySelector(".online-dot");
+        if (!existing) {
+          const dot = document.createElement("span");
+          dot.className = "online-dot";
+          dot.title = "online";
+          container.parentElement.appendChild(dot);
+        }
       }
     }
 
@@ -1402,9 +1503,12 @@
         row.classList.add("selected");
       }
 
+      const avWrap = document.createElement("div");
+      avWrap.className = "avatar-wrap";
       const av = document.createElement("div");
       av.className = "avatar";
-      renderAvatarEl(av, user);
+      avWrap.appendChild(av);
+      renderAvatarEl(av, user, true);
 
       const meta = document.createElement("div");
       meta.className = "row-meta";
@@ -1426,12 +1530,12 @@
 
       const subEl = document.createElement("div");
       subEl.className = "row-sub";
-      subEl.textContent = opts.subtitle || userHandleText(user);
+      subEl.textContent = opts.subtitle || `${userHandleText(user)} · ${formatLastSeenAt(user)}`;
 
       meta.appendChild(top);
       meta.appendChild(subEl);
 
-      row.appendChild(av);
+      row.appendChild(avWrap);
       row.appendChild(meta);
 
       row.addEventListener("click", () => openChat(user));
@@ -1641,7 +1745,7 @@
       document.getElementById("mainApp").classList.add("chat-open");
 
       renderNameWithBadge(document.getElementById("peerName"), user);
-      document.getElementById("peerUser").textContent = userHandleText(user);
+      renderPeerPresence(user);
       renderAvatarEl(document.getElementById("peerAvatar"), user);
       updateTopContactButton();
 
@@ -1653,6 +1757,11 @@
       try {
         const res = await api(`/api/messages?peer_id=${encodeURIComponent(peerId)}`);
         if (!selectedPeer || Number(selectedPeer.id) !== Number(peerId)) return;
+        if (res.peer) {
+          selectedPeer = { ...selectedPeer, ...res.peer };
+          renderNameWithBadge(document.getElementById("peerName"), selectedPeer);
+          renderPeerPresence(selectedPeer);
+        }
         renderMessages(res.messages || [], scrollToBottom);
       } catch (_) {}
     }
