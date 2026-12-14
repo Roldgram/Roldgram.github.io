@@ -100,16 +100,6 @@
       text-overflow: ellipsis;
     }
 
-    .online-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #ef4444;
-      box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
-      display: inline-block;
-      flex-shrink: 0;
-    }
-
     /* Auth Screen */
     .auth-screen {
       height: 100vh;
@@ -368,19 +358,6 @@
       overflow: hidden;
       text-transform: uppercase;
       background: var(--red-dark);
-    }
-
-    .avatar-wrap .online-dot {
-      position: absolute;
-      right: 1px;
-      bottom: 1px;
-      width: 11px;
-      height: 11px;
-      border: 2px solid var(--bg-panel);
-    }
-
-    .row-item.selected .avatar-wrap .online-dot {
-      border-color: var(--red-dark);
     }
 
     .avatar.clickable {
@@ -1100,11 +1077,6 @@
 
       subEl.classList.toggle("is-online", online);
       subEl.innerHTML = "";
-      if (online) {
-        const dot = document.createElement("span");
-        dot.className = "online-dot";
-        subEl.appendChild(dot);
-      }
       const txt = document.createElement("span");
       txt.textContent = `${handle} · ${statusText}`;
       subEl.appendChild(txt);
@@ -1248,7 +1220,7 @@
         : parts[0].slice(0, 2).toUpperCase();
     }
 
-    function renderAvatarEl(container, user, withOnlineDot = false) {
+    function renderAvatarEl(container, user) {
       const src = resolveAvatarSrc(user);
       container.innerHTML = "";
       if (src) {
@@ -1264,15 +1236,6 @@
         }
         container.style.background = RED_GRADIENTS[Math.abs(h) % RED_GRADIENTS.length];
         container.textContent = initials(user?.display_name || user?.username);
-      }
-      if (withOnlineDot && isUserOnline(user) && container.parentElement) {
-        const existing = container.parentElement.querySelector(".online-dot");
-        if (!existing) {
-          const dot = document.createElement("span");
-          dot.className = "online-dot";
-          dot.title = "online";
-          container.parentElement.appendChild(dot);
-        }
       }
     }
 
@@ -1508,7 +1471,7 @@
       const av = document.createElement("div");
       av.className = "avatar";
       avWrap.appendChild(av);
-      renderAvatarEl(av, user, true);
+      renderAvatarEl(av, user);
 
       const meta = document.createElement("div");
       meta.className = "row-meta";
